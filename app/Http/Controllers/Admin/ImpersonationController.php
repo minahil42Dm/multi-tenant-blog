@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Models\Writer;
 use App\Support\CentralAbility;
 use App\Support\Impersonation;
+use App\Support\TenantHome;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Stancl\Tenancy\Database\Models\ImpersonationToken;
@@ -19,7 +20,9 @@ class ImpersonationController extends Controller
      */
     public function store(Request $request, string $centralDomain, Tenant $tenant, int $writer): Response
     {
-        abort_if($tenant->isSuspended(), 403, 'Suspended tenants cannot be impersonated.');
+        abort_unless($tenant->isActive(), $tenant->isSuspended() ? 403 : 409, $tenant->isSuspended()
+            ? 'Suspended tenants cannot be impersonated.'
+            : 'This tenant is not ready yet.');
 
         $domain = $tenant->primaryDomainName();
 
@@ -38,7 +41,7 @@ class ImpersonationController extends Controller
             'tenant_id' => $tenant->getTenantKey(),
             'user_id' => (string) $target->getKey(),
             'auth_guard' => 'writer',
-            'redirect_url' => '/dashboard',
+            'redirect_url' => TenantHome::pathFor($target),
             'impersonator_id' => $request->user()->getKey(),
             'return_url' => route('admin.tenants.writers.index', $tenant),
         ]);

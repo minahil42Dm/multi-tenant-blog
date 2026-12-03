@@ -47,7 +47,7 @@ class CoverImageTest extends TestCase
         $writer = $this->writer($alpha, 'ada@alpha.test');
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'With cover',
                 'body' => 'A public story.',
                 'status' => 'published',
@@ -101,7 +101,7 @@ class CoverImageTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Bad file',
                 'body' => 'Body',
                 'status' => 'draft',
@@ -110,7 +110,7 @@ class CoverImageTest extends TestCase
             ->assertSessionHasErrors('cover_image');
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Too large',
                 'body' => 'Body',
                 'status' => 'draft',
@@ -128,7 +128,7 @@ class CoverImageTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Replace me',
                 'body' => 'Body',
                 'status' => 'draft',
@@ -140,7 +140,7 @@ class CoverImageTest extends TestCase
         $postId = $tenant->run(fn () => Post::query()->value('id'));
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/posts/'.$postId, [
+            ->put('http://alpha.localhost/app/posts/'.$postId, [
                 'title' => 'Replace me',
                 'body' => 'Body',
                 'status' => 'draft',
@@ -160,7 +160,7 @@ class CoverImageTest extends TestCase
         });
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/posts/'.$postId, [
+            ->put('http://alpha.localhost/app/posts/'.$postId, [
                 'title' => 'Replace me',
                 'body' => 'Body',
                 'status' => 'draft',
@@ -181,7 +181,7 @@ class CoverImageTest extends TestCase
         $other = $this->writer($tenant, 'other@alpha.test', 'Other');
 
         $this->actingAs($owner, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Owned',
                 'body' => 'Mine',
                 'status' => 'draft',
@@ -193,7 +193,7 @@ class CoverImageTest extends TestCase
         $postId = $tenant->run(fn () => Post::query()->value('id'));
 
         $this->actingAs($other, 'writer')
-            ->put('http://alpha.localhost/posts/'.$postId, [
+            ->put('http://alpha.localhost/app/posts/'.$postId, [
                 'title' => 'Stolen',
                 'body' => 'Stolen',
                 'status' => 'draft',
@@ -214,7 +214,7 @@ class CoverImageTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Plain post',
                 'body' => 'No picture.',
                 'status' => 'published',
@@ -241,7 +241,7 @@ class CoverImageTest extends TestCase
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
 
-        $this->post('http://alpha.localhost/posts', [
+        $this->post('http://alpha.localhost/app/posts', [
             'title' => 'Nope',
             'body' => 'Nope',
             'status' => 'draft',

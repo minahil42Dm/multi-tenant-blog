@@ -40,21 +40,42 @@ class ImpersonationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_support_can_start_impersonating_a_writer_without_exposing_the_token_in_a_url(): void
+    public function test_only_a_super_admin_can_impersonate_the_default_owner_and_the_token_stays_out_of_the_url(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
+        $owner = $this->owner($tenant, 'owner@alpha.test', 'Owner');
         $writer = $this->writer($tenant, 'ada@alpha.test');
+        $otherAdmin = $this->writer($tenant, 'extra@alpha.test', 'Extra', TenantUserRole::Admin);
 
-        $response = $this->actingAs(User::factory()->support()->create())
+        $support = User::factory()->support()->create();
+        $this->actingAs($support)
             ->post(route('admin.tenants.writers.impersonate', [$tenant, $writer->id]))
+            ->assertForbidden();
+        $this->actingAs($support)
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $otherAdmin->id]))
+            ->assertForbidden();
+        $this->actingAs($support)
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]))
+            ->assertForbidden();
+
+        $super = User::factory()->superAdmin()->create();
+        $this->actingAs($super)
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $writer->id]))
+            ->assertForbidden();
+        $this->actingAs($super)
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $otherAdmin->id]))
+            ->assertForbidden();
+
+        $response = $this->actingAs($super)
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]))
             ->assertOk()
             ->assertSee('action="http://alpha.localhost/impersonate"', false)
-            ->assertSee('Signing in as ada@alpha.test');
+            ->assertSee('Signing in as owner@alpha.test');
 
         $token = ImpersonationToken::query()->sole();
 
         $this->assertSame(128, strlen($token->token));
-        $this->assertSame((string) $writer->id, (string) $token->user_id);
+        $this->assertSame((string) $owner->id, (string) $token->user_id);
         $this->assertSame('writer', $token->auth_guard);
         $this->assertStringContainsString('name="token" value="'.$token->token.'"', $response->getContent());
         $this->assertStringNotContainsString('?token', $response->getContent());
@@ -65,37 +86,132 @@ class ImpersonationTest extends TestCase
     public function test_the_token_signs_the_admin_in_on_the_tenant_domain_with_a_banner(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $writer = $this->writer($tenant, 'ada@alpha.test', 'Ada Writer');
-        $support = User::factory()->support()->create(['email' => 'support@platform.test']);
+        $owner = $this->owner($tenant, 'owner@alpha.test', 'Owner');
+        $super = User::factory()->superAdmin()->create([
+            'name' => 'Platform Owner',
+            'email' => 'root@platform.test',
+        ]);
 
-        $this->startImpersonation($support, $tenant, $writer)
-            ->assertRedirect('http://alpha.localhost/dashboard');
+        $this->startImpersonation($super, $tenant, $owner)
+            ->assertRedirect('http://alpha.localhost/admin');
 
-        $this->assertAuthenticatedAs($writer, 'writer');
+        $this->assertAuthenticatedAs($owner, 'writer');
         $this->assertSame(0, ImpersonationToken::query()->count());
 
-        $this->get('http://alpha.localhost/dashboard')
+        $this->get('http://alpha.localhost/admin')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('impersonation', [
-                'writer_name' => 'Ada Writer',
-                'writer_email' => 'ada@alpha.test',
-                'impersonator_email' => 'support@platform.test',
+                'level' => 'platform',
+                'depth' => 1,
+                'chain' => [
+                    ['name' => 'Platform Owner', 'email' => 'root@platform.test', 'label' => 'central'],
+                    ['name' => 'Owner', 'email' => 'owner@alpha.test', 'label' => 'admin'],
+                ],
+                'writer_name' => 'Owner',
+                'writer_email' => 'owner@alpha.test',
+                'impersonator_name' => 'Platform Owner',
+                'impersonator_email' => 'root@platform.test',
+                'impersonator_label' => 'platform administrator',
+                'tenant_name' => 'Alpha',
             ]));
 
         $log = AuditLog::query()->where('action', 'impersonation.started')->sole();
-        $this->assertSame($support->id, $log->actor_id);
+        $this->assertSame($super->id, $log->actor_id);
         $this->assertSame($tenant->id, $log->tenant_id);
-        $this->assertSame('ada@alpha.test', $log->metadata['writer_email']);
+        $this->assertSame('owner@alpha.test', $log->metadata['writer_email']);
+        $this->assertSame(1, $log->metadata['level']);
         $this->assertArrayNotHasKey('token', $log->metadata);
+    }
+
+    public function test_a_super_admin_impersonating_a_tenant_admin_lands_in_admin_and_cannot_manage_users(): void
+    {
+        $tenant = $this->createTenant('alpha.localhost', 'Alpha');
+        $owner = $this->owner($tenant, 'owner@alpha.test', 'Owner');
+        $writer = $this->writer($tenant, 'ada@alpha.test', 'Ada Writer');
+        $super = User::factory()->superAdmin()->create([
+            'name' => 'Platform Owner',
+            'email' => 'root@platform.test',
+        ]);
+
+        $this->actingAs($super)
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]))
+            ->assertOk();
+
+        $token = ImpersonationToken::query()->sole();
+        $token->forceFill(['redirect_url' => '/app'])->save();
+
+        $this->post('http://alpha.localhost/impersonate', ['token' => $token->token])
+            ->assertRedirect('http://alpha.localhost/admin');
+
+        $this->assertAuthenticatedAs($owner, 'writer');
+        $this->get('http://alpha.localhost/admin')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('auth.user.email', 'owner@alpha.test')
+                ->where('auth.area', 'tenant.admin')
+                ->where('auth.can.manageUsers', false)
+                ->where('impersonation.level', 'platform')
+                ->where('impersonation.tenant_name', 'Alpha')
+                ->where('impersonation.impersonator_name', 'Platform Owner')
+                ->where('impersonation.impersonator_email', 'root@platform.test')
+                ->where('impersonation.impersonator_label', 'platform administrator'));
+
+        $this->get('http://alpha.localhost/app')->assertForbidden();
+        $this->get('http://alpha.localhost/admin/users')->assertOk();
+        $this->put('http://alpha.localhost/admin/users/'.$writer->id, [
+            'name' => 'Ada',
+            'email' => 'stolen@alpha.test',
+            'role' => TenantUserRole::Admin->value,
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertForbidden();
+
+        tenancy()->initialize($tenant);
+
+        try {
+            $writer->fresh()->forceFill(['role' => TenantUserRole::Admin])->save();
+            $this->fail('The role change was allowed during impersonation.');
+        } catch (AuthorizationException $exception) {
+            $this->assertSame('Role changes are not allowed while impersonating.', $exception->getMessage());
+        }
+
+        $fresh = $writer->fresh();
+        $this->assertSame('ada@alpha.test', $fresh->email);
+        $this->assertSame(TenantUserRole::Writer, $fresh->role);
+        tenancy()->end();
+
+        $this->post('http://alpha.localhost/impersonation/stop')
+            ->assertRedirect(route('admin.tenants.writers.index', $tenant));
+
+        $this->assertGuest('writer');
+        $this->assertAuthenticatedAs($super, 'web');
+        $this->get(route('admin.tenants.writers.index', $tenant))->assertOk();
+    }
+
+    public function test_a_super_admin_cannot_impersonate_a_tenant_user_directly(): void
+    {
+        $tenant = $this->createTenant('alpha.localhost', 'Alpha');
+        $writer = $this->writer($tenant, 'ada@alpha.test', 'Ada Writer');
+        $super = User::factory()->superAdmin()->create([
+            'name' => 'Platform Owner',
+            'email' => 'root@platform.test',
+        ]);
+
+        $this->actingAs($super)
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $writer->id]))
+            ->assertForbidden();
+
+        $this->assertSame(0, ImpersonationToken::query()->count());
+        $this->assertGuest('writer');
     }
 
     public function test_tokens_are_single_use(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $writer = $this->writer($tenant, 'ada@alpha.test');
+        $owner = $this->owner($tenant, 'owner@alpha.test');
 
         $this->actingAs(User::factory()->superAdmin()->create())
-            ->post(route('admin.tenants.writers.impersonate', [$tenant, $writer->id]));
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]));
         $token = ImpersonationToken::query()->sole()->token;
 
         $this->post('http://alpha.localhost/impersonate', ['token' => $token])->assertRedirect();
@@ -109,10 +225,10 @@ class ImpersonationTest extends TestCase
     public function test_expired_tokens_are_rejected(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $writer = $this->writer($tenant, 'ada@alpha.test');
+        $owner = $this->owner($tenant, 'owner@alpha.test');
 
         $this->actingAs(User::factory()->superAdmin()->create())
-            ->post(route('admin.tenants.writers.impersonate', [$tenant, $writer->id]));
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]));
         $token = ImpersonationToken::query()->sole()->token;
 
         $this->travel(Impersonation::ttl() + 1)->seconds();
@@ -126,10 +242,10 @@ class ImpersonationTest extends TestCase
     {
         $alpha = $this->createTenant('alpha.localhost', 'Alpha');
         $this->createTenant('beta.localhost', 'Beta');
-        $writer = $this->writer($alpha, 'ada@alpha.test');
+        $owner = $this->owner($alpha, 'owner@alpha.test');
 
         $this->actingAs(User::factory()->superAdmin()->create())
-            ->post(route('admin.tenants.writers.impersonate', [$alpha, $writer->id]));
+            ->post(route('admin.tenants.writers.impersonate', [$alpha, $owner->id]));
         $token = ImpersonationToken::query()->sole()->token;
 
         $this->post('http://beta.localhost/impersonate', ['token' => $token])->assertForbidden();
@@ -150,20 +266,27 @@ class ImpersonationTest extends TestCase
     public function test_support_cannot_impersonate_a_tenant_admin_but_super_admin_can(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $owner = $this->writer($tenant, 'owner@alpha.test', 'Owner', TenantUserRole::Admin);
+        $owner = $this->owner($tenant, 'owner@alpha.test', 'Owner');
         $this->writer($tenant, 'ada@alpha.test', 'Ada');
 
         $this->actingAs(User::factory()->support()->create())
             ->get(route('admin.tenants.writers.index', $tenant))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('writers.0.email', 'ada@alpha.test')
-                ->where('writers.0.can_impersonate', true)
+                ->where('writers.0.can_impersonate', false)
                 ->where('writers.1.email', 'owner@alpha.test')
+                ->where('writers.1.is_owner', true)
                 ->where('writers.1.role_label', 'Tenant admin')
                 ->where('writers.1.can_impersonate', false));
 
         $this->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]))->assertForbidden();
         $this->assertSame(0, ImpersonationToken::query()->count());
+
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('admin.tenants.writers.index', $tenant))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('writers.0.can_impersonate', false)
+                ->where('writers.1.can_impersonate', true));
 
         $this->actingAs(User::factory()->superAdmin()->create())
             ->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]))
@@ -212,10 +335,10 @@ class ImpersonationTest extends TestCase
     public function test_a_token_issued_before_suspension_cannot_be_used(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $writer = $this->writer($tenant, 'ada@alpha.test');
+        $owner = $this->owner($tenant, 'owner@alpha.test');
 
         $this->actingAs(User::factory()->superAdmin()->create())
-            ->post(route('admin.tenants.writers.impersonate', [$tenant, $writer->id]));
+            ->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]));
         $token = ImpersonationToken::query()->sole()->token;
 
         $tenant->suspend();
@@ -224,29 +347,28 @@ class ImpersonationTest extends TestCase
         $this->assertGuest('writer');
     }
 
-    public function test_nested_impersonation_is_blocked(): void
+    public function test_a_second_platform_token_cannot_replace_the_current_impersonation(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $ada = $this->writer($tenant, 'ada@alpha.test');
-        $bob = $this->writer($tenant, 'bob@alpha.test');
+        $owner = $this->owner($tenant, 'owner@alpha.test', 'Owner');
         $admin = User::factory()->superAdmin()->create();
 
-        $this->startImpersonation($admin, $tenant, $ada)->assertRedirect();
+        $this->startImpersonation($admin, $tenant, $owner)->assertRedirect('http://alpha.localhost/admin');
 
-        $this->actingAs($admin)->post(route('admin.tenants.writers.impersonate', [$tenant, $bob->id]));
+        $this->actingAs($admin)->post(route('admin.tenants.writers.impersonate', [$tenant, $owner->id]))->assertOk();
         $token = ImpersonationToken::query()->sole()->token;
 
         $this->post('http://alpha.localhost/impersonate', ['token' => $token])->assertForbidden();
-        $this->assertAuthenticatedAs($ada, 'writer');
+        $this->assertAuthenticatedAs($owner, 'writer');
     }
 
     public function test_stopping_restores_the_central_session_and_is_audited(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $writer = $this->writer($tenant, 'ada@alpha.test');
-        $support = User::factory()->support()->create();
+        $owner = $this->owner($tenant, 'owner@alpha.test');
+        $super = User::factory()->superAdmin()->create();
 
-        $this->startImpersonation($support, $tenant, $writer);
+        $this->startImpersonation($super, $tenant, $owner);
         $this->travel(90)->seconds();
 
         $this->post('http://alpha.localhost/impersonation/stop')
@@ -254,10 +376,10 @@ class ImpersonationTest extends TestCase
 
         $this->assertGuest('writer');
         $this->assertNull(session(Impersonation::SESSION_KEY));
-        $this->assertAuthenticatedAs($support, 'web');
+        $this->assertAuthenticatedAs($super, 'web');
 
         $log = AuditLog::query()->where('action', 'impersonation.stopped')->sole();
-        $this->assertSame($support->id, $log->actor_id);
+        $this->assertSame($super->id, $log->actor_id);
         $this->assertSame($tenant->id, $log->tenant_id);
         $this->assertSame(90, $log->metadata['duration_seconds']);
 
@@ -267,9 +389,9 @@ class ImpersonationTest extends TestCase
     public function test_stopping_from_an_inertia_request_returns_an_external_location(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $writer = $this->writer($tenant, 'ada@alpha.test');
+        $owner = $this->owner($tenant, 'owner@alpha.test');
 
-        $this->startImpersonation(User::factory()->superAdmin()->create(), $tenant, $writer);
+        $this->startImpersonation(User::factory()->superAdmin()->create(), $tenant, $owner);
 
         $this->withHeaders(['X-Inertia' => 'true'])
             ->post('http://alpha.localhost/impersonation/stop')
@@ -280,9 +402,9 @@ class ImpersonationTest extends TestCase
     public function test_logging_out_while_impersonating_also_stops_and_returns_to_central(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $writer = $this->writer($tenant, 'ada@alpha.test');
+        $owner = $this->owner($tenant, 'owner@alpha.test');
 
-        $this->startImpersonation(User::factory()->superAdmin()->create(), $tenant, $writer);
+        $this->startImpersonation(User::factory()->superAdmin()->create(), $tenant, $owner);
 
         $this->post('http://alpha.localhost/logout')
             ->assertRedirect(route('admin.tenants.writers.index', $tenant));
@@ -306,9 +428,9 @@ class ImpersonationTest extends TestCase
     {
         $alpha = $this->createTenant('alpha.localhost', 'Alpha');
         $this->createTenant('beta.localhost', 'Beta');
-        $writer = $this->writer($alpha, 'ada@alpha.test');
+        $owner = $this->owner($alpha, 'owner@alpha.test');
 
-        $cookie = collect($this->startImpersonation(User::factory()->superAdmin()->create(), $alpha, $writer)
+        $cookie = collect($this->startImpersonation(User::factory()->superAdmin()->create(), $alpha, $owner)
             ->headers->getCookies())
             ->first(fn ($cookie) => $cookie->getName() === config('session.cookie'));
 
@@ -317,7 +439,7 @@ class ImpersonationTest extends TestCase
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->get('http://beta.localhost/dashboard')
+            ->get('http://beta.localhost/app')
             ->assertForbidden();
 
         $this->withCookie($cookie->getName(), $cookie->getValue())
@@ -330,14 +452,14 @@ class ImpersonationTest extends TestCase
     public function test_email_and_password_changes_are_blocked_while_impersonating(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
-        $writer = $this->writer($tenant, 'ada@alpha.test');
+        $owner = $this->owner($tenant, 'owner@alpha.test');
 
-        $this->startImpersonation(User::factory()->superAdmin()->create(), $tenant, $writer);
-        $this->get('http://alpha.localhost/dashboard')->assertOk();
+        $this->startImpersonation(User::factory()->superAdmin()->create(), $tenant, $owner);
+        $this->get('http://alpha.localhost/admin')->assertOk();
 
         tenancy()->initialize($tenant);
 
-        $impersonated = Writer::query()->findOrFail($writer->id);
+        $impersonated = Writer::query()->findOrFail($owner->id);
         $impersonated->update(['name' => 'Renamed Writer']);
         $this->assertSame('Renamed Writer', $impersonated->fresh()->name);
 
@@ -350,7 +472,7 @@ class ImpersonationTest extends TestCase
             }
         }
 
-        $this->assertSame('ada@alpha.test', $impersonated->fresh()->email);
+        $this->assertSame('owner@alpha.test', $impersonated->fresh()->email);
         tenancy()->end();
     }
 
@@ -390,6 +512,22 @@ class ImpersonationTest extends TestCase
         $tenant->createDomain($domain);
 
         return $tenant;
+    }
+
+    private function owner(Tenant $tenant, string $email, string $name = 'Owner'): Writer
+    {
+        return $tenant->run(function () use ($email, $name) {
+            $writer = new Writer;
+            $writer->forceFill([
+                'name' => $name,
+                'email' => $email,
+                'password' => 'password',
+                'role' => TenantUserRole::Admin,
+                'is_owner' => true,
+            ])->save();
+
+            return $writer;
+        });
     }
 
     private function writer(Tenant $tenant, string $email, string $name = 'Writer', TenantUserRole $role = TenantUserRole::Writer): Writer

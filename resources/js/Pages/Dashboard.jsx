@@ -7,17 +7,15 @@ export default function Dashboard() {
     return (
         <AuthenticatedLayout
             header={
-                <h2 className="text-xl font-semibold leading-tight text-gray-800">
-                    Dashboard
-                </h2>
+                <h1 className="text-xl font-semibold text-slate-900">Dashboard</h1>
             }
         >
             <Head title="Dashboard" />
 
             <div className="py-12">
                 <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                    <div className="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                        <div className="p-6 text-gray-900">
+                    <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+                        <div className="p-6 text-slate-900">
                             You're logged in!
                             {can?.accessAdmin && (
                                 <Link

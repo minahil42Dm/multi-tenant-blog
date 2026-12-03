@@ -1,26 +1,29 @@
+import ConfirmDialog from '@/Components/ConfirmDialog';
+import Pagination from '@/Components/Pagination';
 import DangerButton from '@/Components/DangerButton';
+import FlashMessages from '@/Components/FlashMessages';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import WriterLayout from '@/Layouts/WriterLayout';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
-const paginationLabel = (label) =>
-    label.replace('&laquo;', '«').replace('&raquo;', '»').replace(/<[^>]*>/g, '');
-
 export default function Index({ contacts, tags, filters, pagination }) {
-    const success = usePage().props.flash?.success;
-    const canManage = usePage().props.auth?.can?.manageContacts === true;
+    const page = usePage().props;
+    const canManage = page.auth?.can?.manageContacts === true;
+    const area = page.auth.area;
     const [search, setSearch] = useState(filters.search ?? '');
     const [tag, setTag] = useState(filters.tag ?? '');
     const [renaming, setRenaming] = useState(null);
+    const [pending, setPending] = useState(null);
+    const [deleting, setDeleting] = useState(false);
     const tagForm = useForm({ name: '' });
     const renameForm = useForm({ name: '' });
 
     const apply = (event) => {
         event.preventDefault();
         router.get(
-            route('writer.contacts.index'),
+            route(`${area}.contacts.index`),
             {
                 search,
                 tag,
@@ -36,27 +39,34 @@ export default function Index({ contacts, tags, filters, pagination }) {
             filters.sort === column && filters.direction === 'asc' ? 'desc' : 'asc';
 
         router.get(
-            route('writer.contacts.index'),
+            route(`${area}.contacts.index`),
             { search: filters.search, tag: filters.tag, sort: column, direction },
             { preserveState: true, replace: true },
         );
     };
 
-    const destroyContact = (contact) => {
-        if (confirm(`Delete ${contact.name}?`)) {
-            router.delete(route('writer.contacts.destroy', contact.id));
+    const confirmDelete = () => {
+        if (!pending) {
+            return;
         }
-    };
 
-    const destroyTag = (item) => {
-        if (confirm(`Delete the ${item.name} tag?`)) {
-            router.delete(route('writer.contact-tags.destroy', item.id));
-        }
+        const url = pending.type === 'tag'
+            ? route(`${area}.contact-tags.destroy`, pending.item.id)
+            : route(`${area}.contacts.destroy`, pending.item.id);
+
+        setDeleting(true);
+        router.delete(url, {
+            preserveScroll: pending.type === 'tag',
+            onFinish: () => {
+                setDeleting(false);
+                setPending(null);
+            },
+        });
     };
 
     const createTag = (event) => {
         event.preventDefault();
-        tagForm.post(route('writer.contact-tags.store'), {
+        tagForm.post(route(`${area}.contact-tags.store`), {
             preserveScroll: true,
             onSuccess: () => tagForm.reset('name'),
         });
@@ -70,7 +80,7 @@ export default function Index({ contacts, tags, filters, pagination }) {
 
     const renameTag = (event) => {
         event.preventDefault();
-        renameForm.put(route('writer.contact-tags.update', renaming), {
+        renameForm.put(route(`${area}.contact-tags.update`, renaming), {
             preserveScroll: true,
             onSuccess: () => setRenaming(null),
         });
@@ -85,10 +95,10 @@ export default function Index({ contacts, tags, filters, pagination }) {
                     </h2>
                     {canManage && (
                         <div className="flex gap-2">
-                            <Link href={route('writer.contacts.import')}>
+                            <Link href={route(`${area}.contacts.import`)}>
                                 <PrimaryButton>Import CSV</PrimaryButton>
                             </Link>
-                            <Link href={route('writer.contacts.create')}>
+                            <Link href={route(`${area}.contacts.create`)}>
                                 <PrimaryButton>Add contact</PrimaryButton>
                             </Link>
                         </div>
@@ -100,15 +110,11 @@ export default function Index({ contacts, tags, filters, pagination }) {
 
             <div className="py-12">
                 <div className="mx-auto max-w-7xl space-y-6 sm:px-6 lg:px-8">
-                    {success && (
-                        <div className="rounded-md bg-green-50 p-4 text-sm text-green-700">
-                            {success}
-                        </div>
-                    )}
+                    <FlashMessages />
 
                     <form onSubmit={apply} className="flex flex-wrap items-end gap-3">
                         <div>
-                            <label htmlFor="search" className="block text-xs font-medium uppercase tracking-wider text-gray-500">
+                            <label htmlFor="search" className="block text-sm font-medium text-slate-700">
                                 Search
                             </label>
                             <TextInput
@@ -120,14 +126,14 @@ export default function Index({ contacts, tags, filters, pagination }) {
                             />
                         </div>
                         <div>
-                            <label htmlFor="tag" className="block text-xs font-medium uppercase tracking-wider text-gray-500">
+                            <label htmlFor="tag" className="block text-sm font-medium text-slate-700">
                                 Tag
                             </label>
                             <select
                                 id="tag"
                                 value={tag}
                                 onChange={(event) => setTag(event.target.value)}
-                                className="mt-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                className="mt-1 min-h-10 rounded-lg border-slate-300 text-sm shadow-sm focus:border-slate-900 focus:ring-slate-900"
                             >
                                 <option value="">All tags</option>
                                 {tags.map((item) => (
@@ -140,7 +146,7 @@ export default function Index({ contacts, tags, filters, pagination }) {
                         <PrimaryButton>Filter</PrimaryButton>
                     </form>
 
-                    <div className="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
@@ -150,14 +156,14 @@ export default function Index({ contacts, tags, filters, pagination }) {
                                         ['company', 'Company'],
                                         ['created_at', 'Added'],
                                     ].map(([column, label]) => (
-                                        <th key={column} className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                        <th key={column} className="px-4 py-3 text-left text-xs font-medium text-slate-500">
                                             <button type="button" onClick={() => sortBy(column)} className="hover:text-gray-800">
                                                 {label}
                                                 {filters.sort === column ? (filters.direction === 'asc' ? ' ↑' : ' ↓') : ''}
                                             </button>
                                         </th>
                                     ))}
-                                    <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
+                                    <th className="px-4 py-3 text-right text-xs font-medium text-slate-500">
                                         Actions
                                     </th>
                                 </tr>
@@ -175,7 +181,7 @@ export default function Index({ contacts, tags, filters, pagination }) {
                                 {contacts.map((contact) => (
                                     <tr key={contact.id}>
                                         <td className="px-6 py-4 text-sm text-gray-900">
-                                            <Link href={route('writer.contacts.show', contact.id)} className="underline">
+                                            <Link href={route(`${area}.contacts.show`, contact.id)} className="underline">
                                                 {contact.name}
                                             </Link>
                                             <div className="mt-1 flex flex-wrap gap-1">
@@ -191,12 +197,12 @@ export default function Index({ contacts, tags, filters, pagination }) {
                                         <td className="px-6 py-4 text-sm text-gray-500">{contact.created_at}</td>
                                         <td className="space-x-3 px-6 py-4 text-right text-sm">
                                             {contact.can_update && (
-                                                <Link href={route('writer.contacts.edit', contact.id)} className="text-gray-600 underline">
+                                                <Link href={route(`${area}.contacts.edit`, contact.id)} className="text-gray-600 underline">
                                                     Edit
                                                 </Link>
                                             )}
                                             {contact.can_delete && (
-                                                <DangerButton type="button" onClick={() => destroyContact(contact)}>
+                                                <DangerButton type="button" onClick={() => setPending({ type: 'contact', item: contact })}>
                                                     Delete
                                                 </DangerButton>
                                             )}
@@ -210,39 +216,9 @@ export default function Index({ contacts, tags, filters, pagination }) {
                         </table>
                     </div>
 
-                    {pagination.total > 0 && (
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <p className="text-sm text-gray-600">
-                                Showing {pagination.from}–{pagination.to} of {pagination.total}
-                            </p>
-                            {pagination.last_page > 1 && (
-                                <nav className="flex flex-wrap gap-1" aria-label="Pagination">
-                                    {pagination.links.map((link, index) =>
-                                        link.url ? (
-                                            <Link
-                                                key={index}
-                                                href={link.url}
-                                                preserveScroll
-                                                className={`rounded-md border px-3 py-1 text-sm ${
-                                                    link.active
-                                                        ? 'border-gray-800 bg-gray-800 text-white'
-                                                        : 'border-gray-300 bg-white text-gray-700'
-                                                }`}
-                                            >
-                                                {paginationLabel(link.label)}
-                                            </Link>
-                                        ) : (
-                                            <span key={index} className="rounded-md border border-gray-200 px-3 py-1 text-sm text-gray-400">
-                                                {paginationLabel(link.label)}
-                                            </span>
-                                        ),
-                                    )}
-                                </nav>
-                            )}
-                        </div>
-                    )}
+                    <Pagination pagination={pagination} />
 
-                    <div className="bg-white p-6 shadow-sm sm:rounded-lg">
+                    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                         <h3 className="text-sm font-semibold text-gray-800">Tags</h3>
                         <form onSubmit={createTag} className="mt-3 flex flex-wrap items-start gap-3">
                             <div>
@@ -284,7 +260,7 @@ export default function Index({ contacts, tags, filters, pagination }) {
                                             <button type="button" className="text-gray-700 underline" onClick={() => startRename(item)}>
                                                 Rename
                                             </button>
-                                            <button type="button" className="text-red-700" onClick={() => destroyTag(item)}>
+                                            <button type="button" className="text-red-700" onClick={() => setPending({ type: 'tag', item })}>
                                                 Remove
                                             </button>
                                         </span>
@@ -295,6 +271,18 @@ export default function Index({ contacts, tags, filters, pagination }) {
                     </div>
                 </div>
             </div>
+            <ConfirmDialog
+                show={pending !== null}
+                title={pending?.type === 'tag' ? `Delete the ${pending.item.name} tag?` : `Delete ${pending?.item.name ?? 'this contact'}?`}
+                confirmLabel={pending?.type === 'tag' ? 'Delete tag' : 'Delete contact'}
+                processing={deleting}
+                onClose={() => setPending(null)}
+                onConfirm={confirmDelete}
+            >
+                {pending?.type === 'tag'
+                    ? 'Contacts keep their other details. Only this tag is removed.'
+                    : 'Notes and shares for this contact are removed with it.'}
+            </ConfirmDialog>
         </WriterLayout>
     );
 }

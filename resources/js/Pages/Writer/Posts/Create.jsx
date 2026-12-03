@@ -6,16 +6,14 @@ export default function Create() {
     return (
         <WriterLayout
             header={
-                <h2 className="text-xl font-semibold leading-tight text-gray-800">
-                    Create post
-                </h2>
+                <h1 className="text-xl font-semibold text-slate-900">Create post</h1>
             }
         >
             <Head title="Create post" />
 
-            <div className="py-12">
-                <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                    <div className="bg-white p-6 shadow-sm sm:rounded-lg">
+            <div className="py-8">
+                <div className="mx-auto max-w-3xl sm:px-6 lg:px-8">
+                    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                         <Form />
                     </div>
                 </div>

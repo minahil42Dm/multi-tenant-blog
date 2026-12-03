@@ -53,7 +53,7 @@ class ContactSharingTest extends TestCase
         $tenant->run(fn () => $shared->sharedWith()->sync([$owner->id]));
 
         $this->actingAs($owner, 'writer')
-            ->get('http://alpha.localhost/contacts')
+            ->get('http://alpha.localhost/app/contacts')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('contacts', 2)
@@ -64,32 +64,32 @@ class ContactSharingTest extends TestCase
                 }));
 
         $this->actingAs($owner, 'writer')
-            ->get('http://alpha.localhost/contacts/'.$private->id)
+            ->get('http://alpha.localhost/app/contacts/'.$private->id)
             ->assertForbidden();
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$private->id, [
+            ->put('http://alpha.localhost/app/contacts/'.$private->id, [
                 'name' => 'Hijacked',
             ])
             ->assertForbidden();
 
         $this->actingAs($owner, 'writer')
-            ->delete('http://alpha.localhost/contacts/'.$private->id)
+            ->delete('http://alpha.localhost/app/contacts/'.$private->id)
             ->assertForbidden();
 
         $this->actingAs($owner, 'writer')
-            ->post('http://alpha.localhost/contacts/'.$private->id.'/notes', [
+            ->post('http://alpha.localhost/app/contacts/'.$private->id.'/notes', [
                 'body' => 'Should not be saved.',
             ])
             ->assertForbidden();
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/contacts')
+            ->get('http://alpha.localhost/admin/contacts')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->has('contacts', 3));
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/contacts/'.$private->id)
+            ->get('http://alpha.localhost/admin/contacts/'.$private->id)
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('contact.email', 'private@example.com'));
 
@@ -104,19 +104,19 @@ class ContactSharingTest extends TestCase
         $contact = $this->contact($tenant, $owner, 'Mina', 'mina@example.com');
 
         $this->actingAs($peer, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$contact->id.'/shares', [
+            ->put('http://alpha.localhost/app/contacts/'.$contact->id.'/shares', [
                 'users' => [$owner->id],
             ])
             ->assertForbidden();
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$contact->id.'/shares', [
+            ->put('http://alpha.localhost/app/contacts/'.$contact->id.'/shares', [
                 'users' => [$peer->id, $owner->id, 999999],
             ])
             ->assertSessionHasErrors('users.2');
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$contact->id.'/shares', [
+            ->put('http://alpha.localhost/app/contacts/'.$contact->id.'/shares', [
                 'users' => [$peer->id, $owner->id],
             ])
             ->assertRedirect();
@@ -129,7 +129,7 @@ class ContactSharingTest extends TestCase
         });
 
         $this->actingAs($peer, 'writer')
-            ->get('http://alpha.localhost/contacts/'.$contact->id)
+            ->get('http://alpha.localhost/app/contacts/'.$contact->id)
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('contact.can_update', false)
@@ -137,30 +137,30 @@ class ContactSharingTest extends TestCase
                 ->where('contact.can_share', false));
 
         $this->actingAs($peer, 'writer')
-            ->patch('http://alpha.localhost/contacts/'.$contact->id, [
+            ->patch('http://alpha.localhost/app/contacts/'.$contact->id, [
                 'name' => 'Changed by peer',
                 'email' => 'mina@example.com',
             ])
             ->assertForbidden();
 
         $this->actingAs($peer, 'writer')
-            ->delete('http://alpha.localhost/contacts/'.$contact->id)
+            ->delete('http://alpha.localhost/app/contacts/'.$contact->id)
             ->assertForbidden();
 
         $this->actingAs($peer, 'writer')
-            ->post('http://alpha.localhost/contacts/'.$contact->id.'/notes', [
+            ->post('http://alpha.localhost/app/contacts/'.$contact->id.'/notes', [
                 'body' => 'A note from the shared user.',
             ])
             ->assertRedirect();
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$contact->id.'/shares', [
+            ->put('http://alpha.localhost/app/contacts/'.$contact->id.'/shares', [
                 'users' => [],
             ])
             ->assertRedirect();
 
         $this->actingAs($peer, 'writer')
-            ->get('http://alpha.localhost/contacts/'.$contact->id)
+            ->get('http://alpha.localhost/app/contacts/'.$contact->id)
             ->assertForbidden();
 
         $tenant->run(fn () => $this->assertSame('Mina', $contact->fresh()->name));
@@ -175,13 +175,13 @@ class ContactSharingTest extends TestCase
         $contact = $this->contact($tenant, $owner, 'Mina', 'mina@example.com');
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$contact->id.'/shares', [
+            ->put('http://alpha.localhost/admin/contacts/'.$contact->id.'/shares', [
                 'users' => [$peer->id],
             ])
             ->assertRedirect();
 
         $this->actingAs($admin, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$owner->id)
+            ->delete('http://alpha.localhost/admin/users/'.$owner->id)
             ->assertSessionHasErrors('user');
 
         $tenant->run(function () use ($owner, $contact, $peer) {
@@ -199,13 +199,13 @@ class ContactSharingTest extends TestCase
         $contact = $this->contact($alpha, $owner, 'Mina', 'mina@example.com');
 
         $this->actingAs($betaUser, 'writer')
-            ->put('http://beta.localhost/contacts/'.$contact->id.'/shares', [
+            ->put('http://beta.localhost/app/contacts/'.$contact->id.'/shares', [
                 'users' => [$betaUser->id],
             ])
             ->assertNotFound();
 
         $this->actingAs($betaUser, 'writer')
-            ->get('http://beta.localhost/contacts')
+            ->get('http://beta.localhost/app/contacts')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->has('contacts', 0));
 

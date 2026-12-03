@@ -45,7 +45,7 @@ class ScheduledPostTest extends TestCase
         $writer = $this->writer($tenant);
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Later story',
                 'body' => 'Not yet.',
                 'status' => 'scheduled',
@@ -68,7 +68,7 @@ class ScheduledPostTest extends TestCase
         $this->get('http://alpha.localhost/posts/later-story')->assertNotFound();
 
         $this->actingAs($writer, 'writer')
-            ->get('http://alpha.localhost/posts')
+            ->get('http://alpha.localhost/app/posts')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('posts.0.status', 'scheduled')
@@ -82,7 +82,7 @@ class ScheduledPostTest extends TestCase
         $post = $tenant->run(fn () => $this->makePost($writer, 'Move me', 'move-me', 'scheduled', '2026-11-19 09:00:00'));
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/posts/'.$post->id, [
+            ->put('http://alpha.localhost/app/posts/'.$post->id, [
                 'title' => 'Move me',
                 'body' => 'Not yet.',
                 'status' => 'scheduled',
@@ -173,7 +173,7 @@ class ScheduledPostTest extends TestCase
         $writer = $this->writer($tenant);
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Missing time',
                 'body' => 'Body',
                 'status' => 'scheduled',
@@ -181,7 +181,7 @@ class ScheduledPostTest extends TestCase
             ->assertSessionHasErrors('published_at');
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Past time',
                 'body' => 'Body',
                 'status' => 'scheduled',
@@ -190,7 +190,7 @@ class ScheduledPostTest extends TestCase
             ->assertSessionHasErrors('published_at');
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Draft',
                 'body' => 'Body',
                 'status' => 'draft',

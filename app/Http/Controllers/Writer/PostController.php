@@ -8,6 +8,7 @@ use App\Models\Post;
 use App\Models\Writer;
 use App\Support\TenantAbility;
 use App\Support\TenantCoverImage;
+use App\Support\TenantHome;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -61,7 +62,7 @@ class PostController extends Controller
         $post->save();
 
         return redirect()
-            ->route('writer.posts.show', $post)
+            ->route(TenantHome::areaFor($request->user('writer')).'.posts.show', $post)
             ->with('success', 'Post created.');
     }
 
@@ -93,7 +94,7 @@ class PostController extends Controller
         $post->save();
 
         return redirect()
-            ->route('writer.posts.show', $post)
+            ->route(TenantHome::areaFor($request->user('writer')).'.posts.show', $post)
             ->with('success', 'Post updated.');
     }
 
@@ -105,7 +106,7 @@ class PostController extends Controller
         $post->delete();
 
         return redirect()
-            ->route('writer.posts.index')
+            ->to(TenantHome::route('posts.index'))
             ->with('success', 'Post deleted.');
     }
 

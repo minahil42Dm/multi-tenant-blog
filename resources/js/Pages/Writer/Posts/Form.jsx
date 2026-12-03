@@ -1,10 +1,12 @@
+import { controlClass } from '@/Components/surface';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 
 export default function Form({ post = null }) {
+    const area = usePage().props.auth.area;
     const { data, setData, post: submitPost, processing, errors, transform } =
         useForm({
             title: post?.title ?? '',
@@ -27,8 +29,8 @@ export default function Form({ post = null }) {
 
         submitPost(
             post
-                ? route('writer.posts.update', post.id)
-                : route('writer.posts.store'),
+                ? route(`${area}.posts.update`, post.id)
+                : route(`${area}.posts.store`),
             { forceFormData: true },
         );
     };
@@ -52,7 +54,7 @@ export default function Form({ post = null }) {
                 <InputLabel htmlFor="body" value="Body" />
                 <textarea
                     id="body"
-                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    className={controlClass}
                     rows="10"
                     value={data.body}
                     onChange={(event) => setData('body', event.target.value)}
@@ -65,7 +67,7 @@ export default function Form({ post = null }) {
                 <InputLabel htmlFor="status" value="Status" />
                 <select
                     id="status"
-                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    className={controlClass}
                     value={data.status}
                     onChange={(event) => setData('status', event.target.value)}
                 >
@@ -145,7 +147,7 @@ export default function Form({ post = null }) {
             )}
 
             <PrimaryButton disabled={processing}>
-                {post ? 'Save post' : 'Create post'}
+                {processing ? 'Saving…' : post ? 'Save post' : 'Create post'}
             </PrimaryButton>
         </form>
     );

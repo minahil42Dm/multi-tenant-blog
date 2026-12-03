@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Writer\TagRequest;
 use App\Models\Contact;
 use App\Models\Tag;
+use App\Support\TenantHome;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -18,7 +19,7 @@ class TagController extends Controller
         Tag::query()->create($request->validated());
 
         return redirect()
-            ->route('writer.contacts.index')
+            ->to(TenantHome::route('contacts.index'))
             ->with('success', 'Tag created.');
     }
 
@@ -29,7 +30,7 @@ class TagController extends Controller
         $tag->update($request->validated());
 
         return redirect()
-            ->route('writer.contacts.index')
+            ->to(TenantHome::route('contacts.index'))
             ->with('success', 'Tag updated.');
     }
 
@@ -40,7 +41,7 @@ class TagController extends Controller
         $tag->delete();
 
         return redirect()
-            ->route('writer.contacts.index')
+            ->to(TenantHome::route('contacts.index'))
             ->with('success', 'Tag deleted.');
     }
 }

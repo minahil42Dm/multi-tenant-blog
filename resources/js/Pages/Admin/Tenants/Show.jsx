@@ -1,3 +1,5 @@
+import { primaryButtonClass, secondaryButtonClass } from '@/Components/buttonStyles';
+import ConfirmDialog from '@/Components/ConfirmDialog';
 import DangerButton from '@/Components/DangerButton';
 import FlashMessages from '@/Components/FlashMessages';
 import InputError from '@/Components/InputError';
@@ -10,12 +12,14 @@ import TenantStatusButton from '@/Components/TenantStatusButton';
 import TextInput from '@/Components/TextInput';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 function OwnerCredentials({ tenant, credentials, canManage }) {
     const [password, setPassword] = useState(null);
     const [visible, setVisible] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [resetting, setResetting] = useState(false);
+    const [confirmReset, setConfirmReset] = useState(false);
     const [message, setMessage] = useState(null);
 
     const reveal = async () => {
@@ -53,21 +57,20 @@ function OwnerCredentials({ tenant, credentials, canManage }) {
     };
 
     const reset = () => {
-        if (!window.confirm('Generate a new password for the tenant owner? The current password stops working.')) {
-            return;
-        }
-
+        setResetting(true);
         router.post(route('admin.tenants.owner-credentials.reset', tenant.id), {}, {
             preserveScroll: true,
             onSuccess: () => {
                 setPassword(null);
                 setVisible(false);
+                setConfirmReset(false);
             },
+            onFinish: () => setResetting(false),
         });
     };
 
     return (
-        <div className="mt-6 bg-white p-6 shadow-sm sm:rounded-lg">
+        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <h3 className="text-lg font-medium text-gray-900">First admin credentials</h3>
             <dl className="mt-4 divide-y divide-gray-200">
                 <Detail label="Login URL">
@@ -105,7 +108,9 @@ function OwnerCredentials({ tenant, credentials, canManage }) {
                         <div className="flex flex-wrap items-center gap-3">
                             <span className="text-gray-600">Credentials no longer available</span>
                             {canManage && (
-                                <SecondaryButton onClick={reset}>Reset password</SecondaryButton>
+                                <SecondaryButton onClick={() => setConfirmReset(true)} disabled={resetting}>
+                                    {resetting ? 'Resetting…' : 'Reset password'}
+                                </SecondaryButton>
                             )}
                         </div>
                     )}
@@ -116,6 +121,16 @@ function OwnerCredentials({ tenant, credentials, canManage }) {
                 The generated password is stored encrypted until the owner changes it. Every reveal is
                 recorded in the audit log.
             </p>
+            <ConfirmDialog
+                show={confirmReset}
+                title="Generate a new owner password?"
+                confirmLabel="Reset password"
+                processing={resetting}
+                onClose={() => setConfirmReset(false)}
+                onConfirm={reset}
+            >
+                The current password stops working. The new password is generated on the server and can be revealed from this card.
+            </ConfirmDialog>
         </div>
     );
 }
@@ -154,14 +169,20 @@ function DeleteTenant({ tenant, confirmation }) {
                 Permanently deletes {tenant.name}, its database, users, posts,
                 domains and uploaded files. This cannot be undone.
             </p>
-            {!tenant.is_suspended && (
+            {tenant.is_active && (
                 <p className="mt-2 text-sm text-amber-700">
                     Suspend the tenant before deleting it.
                 </p>
             )}
+            {(tenant.is_provisioning || tenant.is_failed) && (
+                <p className="mt-2 text-sm text-gray-600">
+                    Deletes this unfinished tenant. A database created by this setup is removed. A
+                    database that already existed is left untouched.
+                </p>
+            )}
             <DangerButton
                 className="mt-4"
-                disabled={!tenant.is_suspended}
+                disabled={tenant.is_active}
                 onClick={() => setConfirming(true)}
             >
                 Delete tenant
@@ -218,6 +239,22 @@ function DeleteTenant({ tenant, confirmation }) {
 export default function Show({ tenant, deleteConfirmation, ownerCredentials }) {
     const can = usePage().props.auth.can ?? {};
 
+    useEffect(() => {
+        if (!tenant.is_provisioning) {
+            return undefined;
+        }
+
+        const timer = window.setInterval(() => {
+            router.reload({
+                only: ['tenant', 'ownerCredentials'],
+                preserveScroll: true,
+                preserveState: true,
+            });
+        }, 5000);
+
+        return () => window.clearInterval(timer);
+    }, [tenant.is_provisioning]);
+
     return (
         <AuthenticatedLayout
             header={
@@ -226,17 +263,19 @@ export default function Show({ tenant, deleteConfirmation, ownerCredentials }) {
                         {tenant.name}
                     </h2>
                     <div className="flex items-center gap-3">
-                        <Link
-                            href={route('admin.tenants.branding.edit', tenant.id)}
-                            className="rounded-md border border-gray-300 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-widest text-gray-700 hover:bg-gray-50"
-                        >
-                            Branding
-                        </Link>
+                        {tenant.is_active && (
+                            <Link
+                                href={route('admin.tenants.branding.edit', tenant.id)}
+                                className={secondaryButtonClass}
+                            >
+                                Branding
+                            </Link>
+                        )}
                         {can.manageTenants && (
                             <>
                                 <Link
                                     href={route('admin.tenants.edit', tenant.id)}
-                                    className="rounded-md border border-gray-300 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-widest text-gray-700 hover:bg-gray-50"
+                                    className={secondaryButtonClass}
                                 >
                                     Edit tenant
                                 </Link>
@@ -253,7 +292,32 @@ export default function Show({ tenant, deleteConfirmation, ownerCredentials }) {
                 <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
                     <FlashMessages />
 
-                    <div className="overflow-hidden bg-white px-6 shadow-sm sm:rounded-lg">
+                    {tenant.is_provisioning && (
+                        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                            Setup is running in the background. This page checks for a result every few seconds.
+                            The login credentials appear here once the tenant is active.
+                        </div>
+                    )}
+
+                    {tenant.is_failed && (
+                        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+                            <p className="font-medium">Provisioning failed.</p>
+                            <p className="mt-1">{tenant.provisioning_error}</p>
+                            {can.manageTenants && (
+                                <button
+                                    type="button"
+                                    className={`${primaryButtonClass} mt-3`}
+                                    onClick={() =>
+                                        router.post(route('admin.tenants.provisioning.retry', tenant.id))
+                                    }
+                                >
+                                    Retry
+                                </button>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white px-6 shadow-sm">
                         <dl className="divide-y divide-gray-200">
                             <Detail label="Name">{tenant.name}</Detail>
                             <Detail label="Tenant ID">
@@ -305,25 +369,24 @@ export default function Show({ tenant, deleteConfirmation, ownerCredentials }) {
                             <Detail label="Users">
                                 <div className="flex items-center gap-4">
                                     <span>{tenant.writer_count}</span>
-                                    {can.viewTenantUsers && (
+                                    {can.viewTenantUsers && (tenant.is_active || tenant.is_suspended) && (
                                         <Link
                                             href={route(
                                                 'admin.tenants.writers.index',
                                                 tenant.id,
                                             )}
-                                            className="text-indigo-600 underline hover:text-indigo-800"
+                                            className="font-medium text-slate-700 underline"
                                         >
                                             View users
                                         </Link>
                                     )}
-                                    {can.manageTenantUsers &&
-                                        !tenant.is_suspended && (
+                                    {can.manageTenantUsers && tenant.is_active && (
                                             <Link
                                                 href={route(
                                                     'admin.tenants.writers.create',
                                                     tenant.id,
                                                 )}
-                                                className="text-indigo-600 underline hover:text-indigo-800"
+                                                className="font-medium text-slate-700 underline"
                                             >
                                                 Add user
                                             </Link>

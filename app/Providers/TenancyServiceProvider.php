@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Http\Middleware\EnsureTenantIsActive;
 use App\Http\Middleware\UseWriterGuard;
 use App\Listeners\SyncHerdSites;
+use App\Support\TenantLifecycle;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Queue\Queue;
 use Illuminate\Session\Middleware\StartSession;
@@ -32,17 +33,20 @@ class TenancyServiceProvider extends ServiceProvider
             // Tenant events
             Events\CreatingTenant::class => [],
             Events\TenantCreated::class => [
-                JobPipeline::make([
-                    Jobs\CreateDatabase::class,
-                    Jobs\MigrateDatabase::class,
-                    // Jobs\SeedDatabase::class,
+                function (Events\TenantCreated $event) {
+                    // Queued provisioning creates the database in ProvisionTenantJob instead,
+                    // so this request does not block and the pipeline does not run twice.
+                    if (TenantLifecycle::pipelineDeferred()) {
+                        return;
+                    }
 
-                    // Your own jobs to prepare the tenant.
-                    // Provision API keys, create S3 buckets, anything you want!
-
-                ])->send(function (Events\TenantCreated $event) {
-                    return $event->tenant;
-                })->shouldBeQueued(false), // `false` by default, but you probably want to make this `true` for production.
+                    JobPipeline::make([
+                        Jobs\CreateDatabase::class,
+                        Jobs\MigrateDatabase::class,
+                    ])->send(function (Events\TenantCreated $event) {
+                        return $event->tenant;
+                    })->shouldBeQueued(false)->toListener()($event);
+                },
             ],
             Events\SavingTenant::class => [],
             Events\TenantSaved::class => [],

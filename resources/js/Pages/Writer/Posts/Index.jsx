@@ -1,15 +1,29 @@
+import ConfirmDialog from '@/Components/ConfirmDialog';
 import DangerButton from '@/Components/DangerButton';
+import EmptyState from '@/Components/EmptyState';
+import FlashMessages from '@/Components/FlashMessages';
 import PrimaryButton from '@/Components/PrimaryButton';
 import WriterLayout from '@/Layouts/WriterLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 export default function Index({ posts }) {
-    const success = usePage().props.flash.success;
+    const area = usePage().props.auth.area;
+    const [pending, setPending] = useState(null);
+    const [deleting, setDeleting] = useState(false);
 
-    const destroy = (post) => {
-        if (confirm(`Delete “${post.title}”?`)) {
-            router.delete(route('writer.posts.destroy', post.id));
+    const destroy = () => {
+        if (!pending) {
+            return;
         }
+
+        setDeleting(true);
+        router.delete(route(`${area}.posts.destroy`, pending.id), {
+            onFinish: () => {
+                setDeleting(false);
+                setPending(null);
+            },
+        });
     };
 
     return (
@@ -19,7 +33,7 @@ export default function Index({ posts }) {
                     <h2 className="text-xl font-semibold leading-tight text-gray-800">
                         Posts
                     </h2>
-                    <Link href={route('writer.posts.create')}>
+                    <Link href={route(`${area}.posts.create`)}>
                         <PrimaryButton>New post</PrimaryButton>
                     </Link>
                 </div>
@@ -27,33 +41,38 @@ export default function Index({ posts }) {
         >
             <Head title="Posts" />
 
-            <div className="py-12">
+            <div className="py-8">
                 <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                    {success && (
-                        <div className="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-700">
-                            {success}
-                        </div>
-                    )}
+                    <FlashMessages />
 
-                    <div className="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                         {posts.length === 0 ? (
-                            <div className="p-6 text-gray-600">
-                                No posts yet.
+                            <div className="p-6">
+                                <EmptyState
+                                    title="No posts yet"
+                                    action={
+                                        <Link href={route(`${area}.posts.create`)}>
+                                            <PrimaryButton>Write a post</PrimaryButton>
+                                        </Link>
+                                    }
+                                >
+                                    Drafts and published posts for this tenant will be listed here.
+                                </EmptyState>
                             </div>
                         ) : (
                             <table className="min-w-full divide-y divide-gray-200">
                                 <thead className="bg-gray-50">
                                     <tr>
-                                        <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500">
                                             Title
                                         </th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500">
                                             Status
                                         </th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-500">
                                             Date
                                         </th>
-                                        <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
+                                        <th className="px-4 py-3 text-right text-xs font-medium text-slate-500">
                                             Actions
                                         </th>
                                     </tr>
@@ -87,7 +106,7 @@ export default function Index({ posts }) {
                                             <td className="space-x-3 px-6 py-4 text-right text-sm">
                                                 <Link
                                                     href={route(
-                                                        'writer.posts.show',
+                                                        `${area}.posts.show`,
                                                         post.id,
                                                     )}
                                                     className="text-gray-600 underline"
@@ -98,7 +117,7 @@ export default function Index({ posts }) {
                                                     <>
                                                         <Link
                                                             href={route(
-                                                                'writer.posts.edit',
+                                                                `${area}.posts.edit`,
                                                                 post.id,
                                                             )}
                                                             className="text-gray-600 underline"
@@ -107,9 +126,7 @@ export default function Index({ posts }) {
                                                         </Link>
                                                         <DangerButton
                                                             type="button"
-                                                            onClick={() =>
-                                                                destroy(post)
-                                                            }
+                                                            onClick={() => setPending(post)}
                                                         >
                                                             Delete
                                                         </DangerButton>
@@ -124,6 +141,16 @@ export default function Index({ posts }) {
                     </div>
                 </div>
             </div>
+            <ConfirmDialog
+                show={pending !== null}
+                title={pending ? `Delete “${pending.title}”?` : 'Delete post?'}
+                confirmLabel="Delete post"
+                processing={deleting}
+                onClose={() => setPending(null)}
+                onConfirm={destroy}
+            >
+                This removes the post from the tenant. Published links to it will stop working.
+            </ConfirmDialog>
         </WriterLayout>
     );
 }

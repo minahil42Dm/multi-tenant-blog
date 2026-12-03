@@ -48,7 +48,7 @@ class TenantSuspensionTest extends TestCase
         $alpha->run(fn () => Post::factory()->published()->for($writer, 'writer')->create(['title' => 'Hello Alpha']));
         $alpha->suspend();
 
-        foreach (['/', '/posts/hello-alpha', '/login', '/dashboard', '/posts'] as $path) {
+        foreach (['/', '/posts/hello-alpha', '/login', '/app', '/admin', '/app/posts'] as $path) {
             $this->get('http://alpha.localhost'.$path)
                 ->assertStatus(503)
                 ->assertInertia(fn (Assert $page) => $page
@@ -82,12 +82,12 @@ class TenantSuspensionTest extends TestCase
         $writer = $this->writer($alpha);
 
         $this->actingAs($writer, 'writer')
-            ->get('http://alpha.localhost/dashboard')
+            ->get('http://alpha.localhost/app')
             ->assertOk();
 
         $alpha->suspend();
 
-        $this->get('http://alpha.localhost/dashboard')
+        $this->get('http://alpha.localhost/app')
             ->assertStatus(503)
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Blog/Suspended')
@@ -97,7 +97,7 @@ class TenantSuspensionTest extends TestCase
 
         $alpha->reactivate();
 
-        $this->get('http://alpha.localhost/dashboard')
+        $this->get('http://alpha.localhost/app')
             ->assertRedirect('http://alpha.localhost/login');
     }
 
@@ -122,7 +122,7 @@ class TenantSuspensionTest extends TestCase
         $this->post('http://beta.localhost/login', [
             'email' => 'grace@beta.test',
             'password' => 'password',
-        ])->assertRedirect('http://beta.localhost/dashboard');
+        ])->assertRedirect('http://beta.localhost/app');
 
         $this->assertAuthenticatedAs($betaWriter, 'writer');
     }
@@ -152,7 +152,7 @@ class TenantSuspensionTest extends TestCase
         $this->post('http://alpha.localhost/login', [
             'email' => 'ada@alpha.test',
             'password' => 'password',
-        ])->assertRedirect('http://alpha.localhost/dashboard');
+        ])->assertRedirect('http://alpha.localhost/app');
 
         $this->assertAuthenticatedAs($writer, 'writer');
     }

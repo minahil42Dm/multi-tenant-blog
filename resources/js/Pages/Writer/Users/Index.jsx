@@ -1,17 +1,39 @@
+import ConfirmDialog from '@/Components/ConfirmDialog';
 import DangerButton from '@/Components/DangerButton';
+import EmptyState from '@/Components/EmptyState';
+import FlashMessages from '@/Components/FlashMessages';
 import PrimaryButton from '@/Components/PrimaryButton';
 import WriterLayout from '@/Layouts/WriterLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 export default function Index({ users }) {
-    const success = usePage().props.flash?.success;
     const userError = usePage().props.errors?.user;
     const canManageUsers = usePage().props.auth?.can?.manageUsers === true;
+    const [pending, setPending] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const [impersonating, setImpersonating] = useState(null);
 
-    const destroy = (user) => {
-        if (confirm(`Delete ${user.name}?`)) {
-            router.delete(route('writer.users.destroy', user.id));
+    const destroy = () => {
+        if (!pending) {
+            return;
         }
+
+        setDeleting(true);
+        router.delete(route('tenant.admin.users.destroy', pending.id), {
+            onFinish: () => {
+                setDeleting(false);
+                setPending(null);
+            },
+        });
+    };
+
+    const impersonate = () => {
+        if (!impersonating) {
+            return;
+        }
+
+        router.post(route('tenant.admin.users.impersonate', impersonating.id));
     };
 
     return (
@@ -22,7 +44,7 @@ export default function Index({ users }) {
                         Users
                     </h2>
                     {canManageUsers && (
-                        <Link href={route('writer.users.create')}>
+                        <Link href={route('tenant.admin.users.create')}>
                             <PrimaryButton>Add user</PrimaryButton>
                         </Link>
                     )}
@@ -33,18 +55,14 @@ export default function Index({ users }) {
 
             <div className="py-12">
                 <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                    {success && (
-                        <div className="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-700">
-                            {success}
-                        </div>
-                    )}
+                    <FlashMessages />
                     {userError && (
                         <div className="mb-4 rounded-md bg-red-50 p-4 text-sm text-red-700">
                             {userError}
                         </div>
                     )}
 
-                    <div className="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
@@ -52,7 +70,7 @@ export default function Index({ users }) {
                                         (heading) => (
                                             <th
                                                 key={heading}
-                                                className={`px-6 py-3 text-xs font-medium uppercase tracking-wider text-gray-500 ${
+                                                className={`px-4 py-3 text-xs font-medium text-slate-500 ${
                                                     heading === 'Actions'
                                                         ? 'text-right'
                                                         : 'text-left'
@@ -67,11 +85,10 @@ export default function Index({ users }) {
                             <tbody className="divide-y divide-gray-200 bg-white">
                                 {users.length === 0 && (
                                     <tr>
-                                        <td
-                                            colSpan={5}
-                                            className="px-6 py-4 text-sm text-gray-500"
-                                        >
-                                            No users yet.
+                                        <td colSpan={5} className="px-6 py-8">
+                                            <EmptyState title="No users yet">
+                                                People you add for this tenant will appear in this list.
+                                            </EmptyState>
                                         </td>
                                     </tr>
                                 )}
@@ -81,7 +98,7 @@ export default function Index({ users }) {
                                             {user.name}
                                             {user.is_self ? ' (you)' : ''}
                                             {user.is_owner && (
-                                                <span className="ms-2 rounded bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800">
+                                                <span className="ms-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                                                     Owner
                                                 </span>
                                             )}
@@ -99,32 +116,27 @@ export default function Index({ users }) {
                                             {user.role === 'writer' && !user.is_self && (
                                                 <button
                                                     type="button"
-                                                    className="text-amber-700 underline"
-                                                    onClick={() =>
-                                                        router.post(
-                                                            route(
-                                                                'writer.users.impersonate',
-                                                                user.id,
-                                                            ),
-                                                        )
-                                                    }
+                                                    className="text-sm font-medium text-slate-700 underline"
+                                                    onClick={() => setImpersonating(user)}
                                                 >
                                                     Impersonate
                                                 </button>
                                             )}
-                                            <Link
-                                                href={route(
-                                                    'writer.users.edit',
-                                                    user.id,
-                                                )}
-                                                className="text-gray-600 underline"
-                                            >
-                                                Edit
-                                            </Link>
-                                            {user.can_delete && (
+                                            {canManageUsers && (
+                                                <Link
+                                                    href={route(
+                                                        'tenant.admin.users.edit',
+                                                        user.id,
+                                                    )}
+                                                    className="text-gray-600 underline"
+                                                >
+                                                    Edit
+                                                </Link>
+                                            )}
+                                            {canManageUsers && user.can_delete && (
                                                 <DangerButton
                                                     type="button"
-                                                    onClick={() => destroy(user)}
+                                                    onClick={() => setPending(user)}
                                                 >
                                                     Delete
                                                 </DangerButton>
@@ -137,6 +149,26 @@ export default function Index({ users }) {
                     </div>
                 </div>
             </div>
+            <ConfirmDialog
+                show={pending !== null}
+                title={pending ? `Delete ${pending.name}?` : 'Delete user?'}
+                confirmLabel="Delete user"
+                processing={deleting}
+                onClose={() => setPending(null)}
+                onConfirm={destroy}
+            >
+                The user will lose access to this tenant. Their posts stay in place until you delete them separately.
+            </ConfirmDialog>
+            <ConfirmDialog
+                show={impersonating !== null}
+                title={impersonating ? `Sign in as ${impersonating.email}?` : 'Sign in as this user?'}
+                confirmLabel="Impersonate"
+                tone="primary"
+                onClose={() => setImpersonating(null)}
+                onConfirm={impersonate}
+            >
+                You will use this tenant as that user. Stop impersonating from the banner to return to your admin account.
+            </ConfirmDialog>
         </WriterLayout>
     );
 }

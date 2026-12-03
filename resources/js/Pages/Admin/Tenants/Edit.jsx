@@ -1,3 +1,4 @@
+import { primaryButtonClass } from '@/Components/buttonStyles';
 import DangerButton from '@/Components/DangerButton';
 import FlashMessages from '@/Components/FlashMessages';
 import InputError from '@/Components/InputError';
@@ -21,7 +22,7 @@ function DetailsForm({ tenant }) {
     };
 
     return (
-        <form onSubmit={submit} className="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
+        <form onSubmit={submit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
                 <h3 className="text-lg font-medium text-gray-900">Tenant details</h3>
                 <p className="mt-1 text-sm text-gray-600">
@@ -62,7 +63,7 @@ function DetailsForm({ tenant }) {
 
 function BrandingSummary({ tenant }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-6 shadow-sm sm:rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-3">
                 {tenant.logo_url && (
                     <img src={tenant.logo_url} alt="" className="h-10 w-10 rounded object-contain" />
@@ -76,7 +77,7 @@ function BrandingSummary({ tenant }) {
             </div>
             <Link
                 href={route('admin.tenants.branding.edit', tenant.id)}
-                className="rounded-md bg-gray-800 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-gray-700"
+                className={primaryButtonClass}
             >
                 Edit branding
             </Link>
@@ -123,7 +124,7 @@ function DomainsSection({ tenant }) {
     };
 
     return (
-        <div className="space-y-6 bg-white p-6 shadow-sm sm:rounded-lg">
+        <div className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
                 <h3 className="text-lg font-medium text-gray-900">Domains</h3>
                 <p className="mt-1 text-sm text-gray-600">
@@ -141,7 +142,7 @@ function DomainsSection({ tenant }) {
                         <div className="flex items-center gap-2">
                             <span className="font-mono text-sm">{domain.domain}</span>
                             {domain.is_primary && (
-                                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800">
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                                     Primary
                                 </span>
                             )}
@@ -152,7 +153,7 @@ function DomainsSection({ tenant }) {
                                     type="button"
                                     disabled={busyDomain !== null}
                                     onClick={() => makePrimary(domain)}
-                                    className="text-sm text-indigo-600 underline hover:text-indigo-800 disabled:opacity-50"
+                                    className="text-sm font-medium text-slate-700 underline disabled:opacity-50"
                                 >
                                     Make primary
                                 </button>

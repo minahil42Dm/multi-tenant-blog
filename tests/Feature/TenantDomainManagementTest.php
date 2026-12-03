@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class TenantDomainManagementTest extends TestCase
@@ -132,6 +133,15 @@ class TenantDomainManagementTest extends TestCase
 
         $log = AuditLog::query()->where('action', 'domain.primary_changed')->sole();
         $this->assertSame(['domain' => 'blog.alpha.test', 'previous' => 'alpha.localhost'], $log->metadata);
+
+        $this->get(route('admin.tenants.show', $tenant))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tenant.domain', 'blog.alpha.test')
+                ->where('tenant.domains', [
+                    ['id' => $secondary->id, 'domain' => 'blog.alpha.test', 'is_primary' => true],
+                    ['id' => $tenant->domains()->where('domain', 'alpha.localhost')->value('id'), 'domain' => 'alpha.localhost', 'is_primary' => false],
+                ]));
     }
 
     public function test_making_the_current_primary_primary_again_reports_an_error(): void

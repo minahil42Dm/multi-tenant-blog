@@ -112,7 +112,7 @@ class TenantSecurityAuditTest extends TestCase
         ]));
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => '2026',
                 'body' => 'Numeric title body.',
                 'status' => 'published',
@@ -123,7 +123,7 @@ class TenantSecurityAuditTest extends TestCase
             ->assertRedirect();
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Create',
                 'body' => 'Reserved title body.',
                 'status' => 'published',
@@ -154,10 +154,10 @@ class TenantSecurityAuditTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('post.body', 'Reserved title body.'));
 
-        $this->get('http://alpha.localhost/posts/'.$draft->id)
+        $this->get('http://alpha.localhost/app/posts/'.$draft->id)
             ->assertRedirect(route('writer.login', absolute: false));
 
-        $this->get('http://alpha.localhost/posts/create')
+        $this->get('http://alpha.localhost/app/posts/create')
             ->assertRedirect(route('writer.login', absolute: false));
 
         $this->get('http://alpha.localhost/posts/secret-draft')
@@ -188,7 +188,7 @@ class TenantSecurityAuditTest extends TestCase
         ]));
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/posts/'.$post->id, [
+            ->put('http://alpha.localhost/app/posts/'.$post->id, [
                 'title' => 'Still mine',
                 'body' => 'Still mine',
                 'status' => 'draft',

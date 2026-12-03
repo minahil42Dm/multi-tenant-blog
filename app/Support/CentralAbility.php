@@ -70,16 +70,15 @@ final class CentralAbility
     }
 
     /**
-     * Support may impersonate regular writers only; tenant admins hold more privilege
-     * inside their tenant, so only a super admin may impersonate them.
+     * Platform entry is one hop: a super admin may impersonate only that tenant's
+     * default owner. Other admins and tenant users are reached, if at all, by the
+     * owner from inside the tenant.
      */
     public static function canImpersonate(?User $user, Writer $target): bool
     {
-        if (! self::allows($user, self::IMPERSONATE_TENANT_USERS)) {
-            return false;
-        }
-
-        return ! $target->isTenantAdmin() || $user->isSuperAdmin();
+        return self::allows($user, self::IMPERSONATE_TENANT_USERS)
+            && $user->isSuperAdmin()
+            && $target->isOwner();
     }
 
     private static function allows(?User $user, string $ability): bool

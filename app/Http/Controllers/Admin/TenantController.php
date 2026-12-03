@@ -18,9 +18,11 @@ use App\Support\TenantBranding;
 use App\Support\TenantId;
 use App\Support\TenantLifecycle;
 use App\Support\TenantOwner;
+use App\Support\TenantWizardDraft;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,6 +42,8 @@ class TenantController extends Controller
 
     public function index(Request $request): Response
     {
+        TenantWizardDraft::forget();
+
         $search = mb_substr(trim($request->string('search')->toString()), 0, 100);
         $status = TenantStatus::tryFrom($request->string('status')->toString());
 
@@ -130,11 +134,14 @@ class TenantController extends Controller
                 'brand_color' => TenantBranding::DEFAULT_COLOR,
                 'accent_color' => TenantBranding::DEFAULT_ACCENT_COLOR,
             ],
+            'draft' => TenantWizardDraft::forPage(),
         ]);
     }
 
     public function validateStep(ValidateTenantStepRequest $request): RedirectResponse
     {
+        TenantWizardDraft::remember($request->step(), $request->validated());
+
         return redirect()->route('admin.tenants.create');
     }
 
@@ -153,25 +160,76 @@ class TenantController extends Controller
                     'email' => $request->validated('admin_email'),
                 ],
                 $request->file('logo'),
+                $request->user(),
             );
         } catch (Throwable $exception) {
             report($exception);
+
+            $tenant = Tenant::query()->find($request->validated('tenant_id'));
+
+            if ($tenant instanceof Tenant) {
+                TenantWizardDraft::forget();
+
+                return redirect()
+                    ->route('admin.tenants.show', $tenant)
+                    ->with('error', 'The tenant could not be provisioned. You can retry from this page.');
+            }
 
             return back()->withErrors([
                 'provisioning' => 'The tenant could not be provisioned. Nothing was created; please try again.',
             ]);
         }
 
-        AuditLog::record('tenant.created', $request->user(), (string) $tenant->getTenantKey(), [
+        if ($tenant->isFailed()) {
+            TenantWizardDraft::forget();
+
+            return redirect()
+                ->route('admin.tenants.show', $tenant)
+                ->with('error', 'The tenant could not be provisioned. You can retry from this page.');
+        }
+
+        if ($tenant->isActive()) {
+            TenantWizardDraft::forget();
+
+            return redirect()
+                ->route('admin.tenants.show', $tenant)
+                ->with('success', 'Tenant created. '.$request->validated('admin_email').' can sign in at '.$request->primaryDomain().'/login with the generated password from the first admin credentials card.');
+        }
+
+        AuditLog::record('tenant.provisioning_requested', $request->user(), (string) $tenant->getTenantKey(), [
             'name' => $tenant->name,
             'domains' => $request->domains(),
             'primary_domain' => $request->primaryDomain(),
             'admin_email' => $request->validated('admin_email'),
         ]);
 
+        TenantWizardDraft::forget();
+
         return redirect()
             ->route('admin.tenants.show', $tenant)
-            ->with('success', 'Tenant created. '.$request->validated('admin_email').' can sign in at '.$request->primaryDomain().'/login with the generated password from the first admin credentials card.');
+            ->with('success', $tenant->name.' was submitted. Setup is running in the background.');
+    }
+
+    public function retryProvisioning(Request $request, string $centralDomain, Tenant $tenant): RedirectResponse
+    {
+        if (! $tenant->isFailed()) {
+            return redirect()
+                ->route('admin.tenants.show', $tenant)
+                ->with('error', $tenant->name.' is not waiting to be retried.');
+        }
+
+        if (! $tenant->markProvisioning()) {
+            return redirect()
+                ->route('admin.tenants.show', $tenant)
+                ->with('error', 'A retry is already in progress for '.$tenant->name.'.');
+        }
+
+        TenantLifecycle::dispatchProvisioning($tenant, $request->user());
+        AuditLog::record('tenant.provisioning_retried', $request->user(), (string) $tenant->getTenantKey());
+
+        return redirect()
+            ->route('admin.tenants.show', $tenant)
+            ->with('success', 'Provisioning started again. This page will update when it finishes.');
     }
 
     public function edit(string $centralDomain, Tenant $tenant): Response
@@ -202,6 +260,10 @@ class TenantController extends Controller
 
     public function destroy(DestroyTenantRequest $request, string $centralDomain, Tenant $tenant): RedirectResponse
     {
+        if ($tenant->isProvisioning() || $tenant->isFailed()) {
+            return $this->deleteIncomplete($request, $tenant);
+        }
+
         if (! $tenant->isSuspended()) {
             return redirect()
                 ->route('admin.tenants.show', $tenant)
@@ -310,9 +372,14 @@ class TenantController extends Controller
                 'is_primary' => (bool) $domain->is_primary,
             ])->all(),
             'is_suspended' => $tenant->isSuspended(),
+            'is_active' => $tenant->isActive(),
+            'is_provisioning' => $tenant->isProvisioning(),
+            'is_failed' => $tenant->isFailed(),
             'status' => $tenant->status->value,
             'status_label' => $tenant->status->label(),
             'suspended_at' => $tenant->suspended_at?->toDayDateTimeString(),
+            'provisioning_error' => $tenant->isFailed() ? $tenant->provisioning_error : null,
+            'provisioning_failed_at' => $tenant->isFailed() ? $tenant->provisioning_failed_at?->toDayDateTimeString() : null,
             'created_at' => $tenant->created_at?->toDayDateTimeString(),
             ...($withCounts ? $this->counts($tenant) : []),
             'app_name' => $branding['app_name'],
@@ -329,6 +396,61 @@ class TenantController extends Controller
             : redirect()->route('admin.tenants.index');
     }
 
+    private function deleteIncomplete(Request $request, Tenant $tenant): RedirectResponse
+    {
+        $lock = Cache::lock('tenant-provisioning:'.$tenant->getTenantKey(), 10);
+
+        if (! $lock->get()) {
+            return redirect()
+                ->route('admin.tenants.show', $tenant)
+                ->with('error', $tenant->name.' is still being provisioned. Try deleting it again once that finishes.');
+        }
+
+        try {
+            $tenant = $tenant->fresh() ?? $tenant;
+
+            if ($tenant->isActive() || $tenant->isSuspended()) {
+                return redirect()
+                    ->route('admin.tenants.show', $tenant)
+                    ->with('error', $tenant->name.' is no longer a failed provisioning and was not deleted.');
+            }
+
+            $tenantId = (string) $tenant->getTenantKey();
+            $name = $tenant->name;
+            $domains = $tenant->domains()->pluck('domain')->all();
+            $ownsDatabase = (bool) $tenant->provisioning_owns_database;
+            $databaseExisted = TenantId::databaseExists($tenantId);
+
+            try {
+                if ($ownsDatabase) {
+                    TenantLifecycle::delete($tenant);
+                } else {
+                    TenantLifecycle::deleteWithoutDatabase($tenant);
+                }
+            } catch (TenantDeletionException $exception) {
+                report($exception);
+
+                return redirect()
+                    ->route('admin.tenants.show', $tenantId)
+                    ->with('error', $name.' could not be deleted. Nothing was removed; please try again.');
+            }
+
+            AuditLog::record('tenant.deleted', $request->user(), $tenantId, [
+                'name' => $name,
+                'domains' => $domains,
+                'database_preserved' => ! $ownsDatabase && $databaseExisted,
+            ]);
+
+            $message = ! $ownsDatabase && $databaseExisted
+                ? $name.' was removed. Its database already existed before provisioning, so it was left in place.'
+                : $name.' and its unfinished setup have been deleted.';
+
+            return redirect()->route('admin.tenants.index')->with('success', $message);
+        } finally {
+            $lock->release();
+        }
+    }
+
     private function forgetTenantCache(Tenant $tenant): void
     {
         try {
@@ -343,6 +465,10 @@ class TenantController extends Controller
      */
     private function counts(Tenant $tenant): array
     {
+        if ($tenant->isProvisioning() || $tenant->isFailed()) {
+            return ['post_count' => 0, 'writer_count' => 0];
+        }
+
         try {
             return $tenant->run(fn () => [
                 'post_count' => (int) DB::table('posts')->count(),

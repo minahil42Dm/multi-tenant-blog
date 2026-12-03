@@ -24,12 +24,12 @@ export default function Form({ mode, user, roles }) {
         };
 
         if (mode === 'create') {
-            post(route('writer.users.store'), options);
+            post(route('tenant.admin.users.store'), options);
 
             return;
         }
 
-        put(route('writer.users.update', user.id), options);
+        put(route('tenant.admin.users.update', user.id), options);
     };
 
     return (
@@ -66,7 +66,7 @@ export default function Form({ mode, user, roles }) {
                 <InputLabel htmlFor="role" value="Role" />
                 <select
                     id="role"
-                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    className="mt-1 block min-h-10 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-slate-900 focus:ring-slate-900"
                     value={data.role}
                     disabled={user && !user.can_change_role}
                     onChange={(event) => setData('role', event.target.value)}
@@ -164,7 +164,7 @@ export default function Form({ mode, user, roles }) {
                     {mode === 'create' ? 'Create user' : 'Save changes'}
                 </PrimaryButton>
                 <Link
-                    href={route('writer.users.index')}
+                    href={route('tenant.admin.users.index')}
                     className="text-sm text-gray-600 underline hover:text-gray-900"
                 >
                     Cancel

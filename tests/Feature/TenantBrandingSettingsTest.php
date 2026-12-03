@@ -476,9 +476,9 @@ class TenantBrandingSettingsTest extends TestCase
 
         $this->post('http://alpha.localhost/login', ['email' => 'ada@alpha.test', 'password' => 'password']);
 
-        $this->get('http://alpha.localhost/dashboard')
+        $this->get('http://alpha.localhost/app')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $expected($page->component('Writer/Dashboard')));
+            ->assertInertia(fn (Assert $page) => $expected($page->component('Writer/App/Dashboard')));
 
         $this->get('http://alpha.localhost'.$logoUrl)->assertOk();
         $this->get('http://alpha.localhost'.$faviconUrl)->assertOk();

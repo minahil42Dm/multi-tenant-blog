@@ -37,7 +37,7 @@ function ColorField({ id, label, value, onChange, error, disabled }) {
                 <input
                     id={id}
                     type="color"
-                    className="h-10 w-16 rounded border border-gray-300 disabled:opacity-60"
+                    className="h-10 w-16 rounded-lg border border-slate-300 disabled:opacity-60"
                     value={value}
                     disabled={disabled}
                     onChange={(event) => onChange(event.target.value)}
@@ -87,7 +87,7 @@ function Preview({ branding, faviconUrl }) {
     const links = branding.footer_links.filter((link) => link.label && link.url);
 
     return (
-        <div className="overflow-hidden rounded-lg border border-gray-200 bg-gray-100 shadow-sm">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-stone-50 shadow-sm">
             <div className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
                 {faviconUrl ? (
                     <img src={faviconUrl} alt="" className="h-4 w-4 object-contain" />
@@ -211,9 +211,9 @@ export default function Branding({ tenant, branding, options }) {
     return (
         <AuthenticatedLayout
             header={
-                <h2 className="text-xl font-semibold leading-tight text-gray-800">
+                <h1 className="break-words text-xl font-semibold text-slate-900">
                     Branding for {tenant.name}
-                </h2>
+                </h1>
             }
         >
             <Head title={`Branding for ${tenant.name}`} />
@@ -223,13 +223,13 @@ export default function Branding({ tenant, branding, options }) {
                     <FlashMessages />
 
                     {readOnly && (
-                        <p className="mb-4 rounded-md bg-blue-50 px-4 py-3 text-sm text-blue-800">
+                        <p className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
                             You can view this tenant&apos;s branding. Only super admins can change it.
                         </p>
                     )}
 
                     {errors.branding && (
-                        <p className="mb-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                             {errors.branding}
                         </p>
                     )}
@@ -237,7 +237,7 @@ export default function Branding({ tenant, branding, options }) {
                     <div className="grid gap-6 lg:grid-cols-5">
                         <form onSubmit={submit} className="space-y-8 lg:col-span-3">
                             <fieldset disabled={readOnly || processing} className="space-y-8">
-                                <section className="space-y-6 bg-white p-6 shadow-sm sm:rounded-lg">
+                                <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                                     <h3 className="text-lg font-medium text-gray-900">Identity</h3>
 
                                     <div>
@@ -342,7 +342,7 @@ export default function Branding({ tenant, branding, options }) {
                                     )}
                                 </section>
 
-                                <section className="space-y-6 bg-white p-6 shadow-sm sm:rounded-lg">
+                                <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                                     <h3 className="text-lg font-medium text-gray-900">Navigation and contact</h3>
 
                                     <div className="grid gap-6 sm:grid-cols-2">
@@ -350,7 +350,7 @@ export default function Branding({ tenant, branding, options }) {
                                             <InputLabel htmlFor="sidebar_style" value="Navigation branding" />
                                             <select
                                                 id="sidebar_style"
-                                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                className="mt-1 block min-h-10 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-slate-900 focus:ring-slate-900"
                                                 value={data.sidebar_style}
                                                 onChange={(event) => setData('sidebar_style', event.target.value)}
                                             >
@@ -396,7 +396,7 @@ export default function Branding({ tenant, branding, options }) {
                                                             aria-label={`Sidebar link ${index + 1} icon`}
                                                             value={link.icon || 'link'}
                                                             onChange={(event) => updateSidebarLink(index, 'icon', event.target.value)}
-                                                            className="rounded-md border-gray-300 text-sm shadow-sm"
+                                                            className="min-h-10 rounded-lg border-slate-300 text-sm shadow-sm focus:border-slate-900 focus:ring-slate-900"
                                                         >
                                                             {options.link_icons.map((icon) => (
                                                                 <option key={icon} value={icon}>{icon}</option>
@@ -425,7 +425,7 @@ export default function Branding({ tenant, branding, options }) {
                                             <button
                                                 type="button"
                                                 onClick={() => setData('sidebar_links', [...data.sidebar_links, { label: '', url: '', icon: 'link', order: data.sidebar_links.length }])}
-                                                className="mt-3 text-sm text-indigo-600 underline hover:text-indigo-800"
+                                                className="mt-3 text-sm font-medium text-slate-700 underline"
                                             >
                                                 Add sidebar link
                                             </button>
@@ -499,7 +499,7 @@ export default function Branding({ tenant, branding, options }) {
                                             <button
                                                 type="button"
                                                 onClick={() => setData('footer_links', [...data.footer_links, { label: '', url: '' }])}
-                                                className="mt-3 text-sm text-indigo-600 underline hover:text-indigo-800"
+                                                className="mt-3 text-sm font-medium text-slate-700 underline"
                                             >
                                                 Add footer link
                                             </button>
@@ -526,9 +526,7 @@ export default function Branding({ tenant, branding, options }) {
 
                         <aside className="lg:col-span-2">
                             <div className="sticky top-6 space-y-2">
-                                <h3 className="text-sm font-medium uppercase tracking-wider text-gray-500">
-                                    Preview
-                                </h3>
+                                <h3 className="text-sm font-medium text-slate-700">Preview</h3>
                                 <Preview branding={previewBranding} faviconUrl={faviconUrl} />
                                 <p className="text-xs text-gray-500">
                                     Changes appear on {tenant.domain ?? 'the tenant site'} on the next page load after saving.

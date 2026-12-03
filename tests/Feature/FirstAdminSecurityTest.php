@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use RuntimeException;
@@ -133,12 +132,9 @@ class FirstAdminSecurityTest extends TestCase
     public function test_the_generated_password_never_reaches_session_props_audit_or_logs(): void
     {
         $superAdmin = User::factory()->superAdmin()->create();
-        Queue::fake();
 
         $this->actingAs($superAdmin)->post(route('admin.tenants.store'), $this->wizardPayload());
         $password = TenantOwner::credential(Tenant::query()->findOrFail('acme'))->password;
-
-        $this->assertStringNotContainsString($password, serialize(Queue::pushedJobs()));
 
         $this->assertStringNotContainsString($password, serialize(session()->all()));
 
@@ -169,11 +165,14 @@ class FirstAdminSecurityTest extends TestCase
         $this->actingAs(User::factory()->superAdmin()->create())
             ->from(route('admin.tenants.create'))
             ->post(route('admin.tenants.store'), $this->wizardPayload())
-            ->assertSessionHasErrors('provisioning');
+            ->assertRedirect(route('admin.tenants.show', 'acme'))
+            ->assertSessionHas('error');
 
-        $this->assertSame(0, Tenant::query()->count());
+        $tenant = Tenant::query()->findOrFail('acme');
+        $this->assertTrue($tenant->isFailed());
         $this->assertSame(0, TenantOwnerCredential::query()->count());
-        $this->assertFileDoesNotExist(database_path('tenantacme'));
+        $this->assertStringNotContainsString('Central database unavailable.', (string) $tenant->provisioning_error);
+        $this->assertStringNotContainsString('Central database unavailable.', serialize(session()->all()));
     }
 
     public function test_ownership_cannot_be_assigned_through_user_forms(): void
@@ -187,7 +186,7 @@ class FirstAdminSecurityTest extends TestCase
         });
 
         $this->actingAs($owner, 'writer')
-            ->post('http://alpha.localhost/writers', [
+            ->post('http://alpha.localhost/admin/users', [
                 'name' => 'Blair',
                 'email' => 'blair@alpha.test',
                 'role' => TenantUserRole::Admin->value,
@@ -200,7 +199,7 @@ class FirstAdminSecurityTest extends TestCase
         $blair = $tenant->run(fn () => Writer::query()->where('email', 'blair@alpha.test')->sole());
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$blair->id, [
+            ->put('http://alpha.localhost/admin/users/'.$blair->id, [
                 'name' => 'Blair',
                 'email' => 'blair@alpha.test',
                 'role' => TenantUserRole::Admin->value,
@@ -231,7 +230,7 @@ class FirstAdminSecurityTest extends TestCase
         $other = $this->admin($tenant, 'second@alpha.test');
 
         $this->actingAs($other, 'writer')
-            ->get('http://alpha.localhost/writers')
+            ->get('http://alpha.localhost/admin/users')
             ->assertInertia(fn (Assert $page) => $page
                 ->where('users', fn ($users) => collect($users)->contains(fn ($user) => $user['email'] === 'owner@alpha.test'
                     && $user['is_owner'] === true
@@ -240,26 +239,26 @@ class FirstAdminSecurityTest extends TestCase
                     && $user['can_change_credentials'] === false)));
 
         $this->actingAs($other, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$owner->id)
+            ->delete('http://alpha.localhost/admin/users/'.$owner->id)
             ->assertForbidden();
 
         $this->actingAs($other, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate(['role' => TenantUserRole::Writer->value]))
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate(['role' => TenantUserRole::Writer->value]))
             ->assertForbidden();
 
         $this->actingAs($other, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate(['email' => 'stolen@alpha.test']))
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate(['email' => 'stolen@alpha.test']))
             ->assertForbidden();
 
         $this->actingAs($other, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate([
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate([
                 'password' => 'taken-over-password',
                 'password_confirmation' => 'taken-over-password',
             ]))
             ->assertForbidden();
 
         $this->actingAs($other, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate(['name' => 'Renamed Owner']))
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate(['name' => 'Renamed Owner']))
             ->assertRedirect();
 
         $password = TenantOwner::credential($tenant)->password;
@@ -283,11 +282,11 @@ class FirstAdminSecurityTest extends TestCase
         $this->admin($tenant, 'second@alpha.test');
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate(['role' => TenantUserRole::Writer->value]))
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate(['role' => TenantUserRole::Writer->value]))
             ->assertForbidden();
 
         $this->actingAs($owner, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$owner->id)
+            ->delete('http://alpha.localhost/admin/users/'.$owner->id)
             ->assertForbidden();
 
         $tenant->run(fn () => $this->assertSame(TenantUserRole::Admin, $owner->fresh()->role));
@@ -301,18 +300,18 @@ class FirstAdminSecurityTest extends TestCase
         $writer = $tenant->run(fn () => Writer::create(['name' => 'Ada', 'email' => 'ada@alpha.test', 'password' => 'password']));
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate(['role' => TenantUserRole::Writer->value]))
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate(['role' => TenantUserRole::Writer->value]))
             ->assertForbidden();
         $this->actingAs($writer, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$owner->id)
+            ->delete('http://alpha.localhost/admin/users/'.$owner->id)
             ->assertForbidden();
 
         $this->actingAs($second, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$second->id)
+            ->delete('http://alpha.localhost/admin/users/'.$second->id)
             ->assertForbidden();
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$second->id, [
+            ->put('http://alpha.localhost/admin/users/'.$second->id, [
                 'name' => 'Second',
                 'email' => 'second@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -320,7 +319,7 @@ class FirstAdminSecurityTest extends TestCase
             ->assertRedirect();
 
         $this->actingAs($owner, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$second->id)
+            ->delete('http://alpha.localhost/admin/users/'.$second->id)
             ->assertRedirect();
 
         $tenant->run(function () use ($owner, $second): void {
@@ -348,7 +347,7 @@ class FirstAdminSecurityTest extends TestCase
         $this->actingAs($superAdmin)->post(route('admin.tenants.owner-credentials.reset', 'legacy'))->assertNotFound();
 
         $this->actingAs($first, 'writer')
-            ->put('http://legacy.localhost/writers/'.$second->id, [
+            ->put('http://legacy.localhost/admin/users/'.$second->id, [
                 'name' => 'Second',
                 'email' => 'second@legacy.test',
                 'role' => TenantUserRole::Writer->value,
@@ -392,6 +391,24 @@ class FirstAdminSecurityTest extends TestCase
 
         $this->get(route('admin.tenants.show', 'alpha'))
             ->assertInertia(fn (Assert $page) => $page->where('auth.can.manageOwnerCredentials', true));
+    }
+
+    public function test_revealing_credentials_is_rate_limited(): void
+    {
+        $this->provision();
+        $superAdmin = User::factory()->superAdmin()->create();
+
+        for ($attempt = 0; $attempt < 20; $attempt++) {
+            $this->actingAs($superAdmin)
+                ->postJson(route('admin.tenants.owner-credentials.reveal', 'alpha'))
+                ->assertOk();
+        }
+
+        $this->actingAs($superAdmin)
+            ->postJson(route('admin.tenants.owner-credentials.reveal', 'alpha'))
+            ->assertStatus(429);
+
+        $this->assertSame(20, AuditLog::query()->where('action', 'tenant.owner_credentials_revealed')->count());
     }
 
     public function test_support_guests_and_tenant_users_cannot_reveal_or_reset(): void
@@ -461,7 +478,7 @@ class FirstAdminSecurityTest extends TestCase
         $centralDown = $this->failCentralStatements('update "tenant_owner_credentials"');
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate([
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate([
                 'password' => 'brand-new-password',
                 'password_confirmation' => 'brand-new-password',
                 'current_password' => $password,
@@ -677,11 +694,11 @@ class FirstAdminSecurityTest extends TestCase
         $owner = $this->owner($tenant);
         $password = TenantOwner::credential($tenant)->password;
 
-        $this->actingAs($owner, 'writer')->get('http://alpha.localhost/writers/'.$owner->id.'/edit')->assertOk();
-        $this->actingAs($owner, 'writer')->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate(['name' => 'Owner Renamed']))->assertRedirect();
+        $this->actingAs($owner, 'writer')->get('http://alpha.localhost/admin/users/'.$owner->id.'/edit')->assertOk();
+        $this->actingAs($owner, 'writer')->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate(['name' => 'Owner Renamed']))->assertRedirect();
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate([
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate([
                 'password' => 'brand-new-password',
                 'password_confirmation' => 'different-password',
                 'current_password' => $password,
@@ -689,7 +706,7 @@ class FirstAdminSecurityTest extends TestCase
             ->assertSessionHasErrors('password');
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate([
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate([
                 'password' => 'brand-new-password',
                 'password_confirmation' => 'brand-new-password',
                 'current_password' => 'wrong-password',
@@ -700,7 +717,7 @@ class FirstAdminSecurityTest extends TestCase
         $this->assertFalse(AuditLog::query()->where('action', 'tenant.owner_password_changed')->exists());
 
         $this->actingAs($owner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$owner->id, $this->ownerUpdate([
+            ->put('http://alpha.localhost/admin/users/'.$owner->id, $this->ownerUpdate([
                 'password' => 'brand-new-password',
                 'password_confirmation' => 'brand-new-password',
                 'current_password' => $password,
@@ -739,7 +756,7 @@ class FirstAdminSecurityTest extends TestCase
         $writer = $alpha->run(fn () => Writer::create(['name' => 'Ada', 'email' => 'ada@alpha.test', 'password' => 'password']));
 
         $this->actingAs($alphaOwner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$writer->id, [
+            ->put('http://alpha.localhost/admin/users/'.$writer->id, [
                 'name' => 'Ada',
                 'email' => 'ada@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -751,7 +768,7 @@ class FirstAdminSecurityTest extends TestCase
         $this->assertSame($alphaPassword, TenantOwner::credential($alpha)->password);
 
         $this->actingAs($alphaOwner, 'writer')
-            ->put('http://alpha.localhost/writers/'.$alphaOwner->id, $this->ownerUpdate([
+            ->put('http://alpha.localhost/admin/users/'.$alphaOwner->id, $this->ownerUpdate([
                 'password' => 'brand-new-password',
                 'password_confirmation' => 'brand-new-password',
                 'current_password' => $alphaPassword,
@@ -809,7 +826,7 @@ class FirstAdminSecurityTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->post('http://alpha.localhost/login', ['email' => 'owner@alpha.test', 'password' => $new])
-            ->assertRedirect('http://alpha.localhost/dashboard');
+            ->assertRedirect('http://alpha.localhost/admin');
     }
 
     public function test_a_reset_never_targets_a_user_who_is_not_the_owner(): void

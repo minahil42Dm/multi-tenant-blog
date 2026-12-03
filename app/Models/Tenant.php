@@ -20,13 +20,20 @@ class Tenant extends BaseTenant implements TenantWithDatabase
      * A non-empty $guarded would also drop stancl's virtual `data` attributes (name, branding),
      * so they are filtered here instead.
      */
-    private const LIFECYCLE_ATTRIBUTES = ['status', 'suspended_at'];
+    private const LIFECYCLE_ATTRIBUTES = [
+        'status',
+        'suspended_at',
+        'provisioning_failed_at',
+        'provisioning_error',
+        'provisioning_owns_database',
+    ];
 
     /**
      * @var array<string, mixed>
      */
     protected $attributes = [
         'status' => 'active',
+        'provisioning_owns_database' => false,
     ];
 
     public static function getCustomColumns(): array
@@ -35,6 +42,9 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             'id',
             'status',
             'suspended_at',
+            'provisioning_failed_at',
+            'provisioning_error',
+            'provisioning_owns_database',
             'created_at',
             'updated_at',
         ];
@@ -48,6 +58,8 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         return [
             'status' => TenantStatus::class,
             'suspended_at' => 'datetime',
+            'provisioning_failed_at' => 'datetime',
+            'provisioning_owns_database' => 'boolean',
         ];
     }
 
@@ -88,6 +100,84 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         return $this->status === TenantStatus::Suspended;
     }
 
+    public function isProvisioning(): bool
+    {
+        return $this->status === TenantStatus::Provisioning;
+    }
+
+    public function isFailed(): bool
+    {
+        return $this->status === TenantStatus::Failed;
+    }
+
+    /**
+     * Failed -> provisioning. Returns false when another request already changed the status.
+     */
+    public function markProvisioning(): bool
+    {
+        return $this->transitionStatus(TenantStatus::Failed, TenantStatus::Provisioning, null, true);
+    }
+
+    /**
+     * Provisioning -> active, only after the job has finished every step.
+     */
+    public function markProvisioned(): bool
+    {
+        return $this->transitionStatus(TenantStatus::Provisioning, TenantStatus::Active, null, true);
+    }
+
+    /**
+     * Recorded only after the queue has given up. The message is shown in the admin UI.
+     */
+    public function markProvisioningFailed(string $message): bool
+    {
+        $timestamp = $this->freshTimestamp();
+
+        $updated = static::query()
+            ->whereKey($this->getKey())
+            ->where('status', TenantStatus::Provisioning->value)
+            ->update([
+                'status' => TenantStatus::Failed->value,
+                'provisioning_error' => $message,
+                'provisioning_failed_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ]);
+
+        if ($updated === 0) {
+            $this->refresh();
+
+            return false;
+        }
+
+        $this->forceFill([
+            'status' => TenantStatus::Failed,
+            'provisioning_error' => $message,
+            'provisioning_failed_at' => $timestamp,
+            'updated_at' => $timestamp,
+        ])->syncOriginal();
+
+        return true;
+    }
+
+    /**
+     * Set once this job has created the database, so a later delete may drop it and a
+     * retry may migrate it. A database that already existed is never claimed.
+     */
+    public function claimProvisionedDatabase(): void
+    {
+        $timestamp = $this->freshTimestamp();
+
+        static::query()->whereKey($this->getKey())->update([
+            'provisioning_owns_database' => true,
+            'updated_at' => $timestamp,
+        ]);
+
+        $this->forceFill([
+            'provisioning_owns_database' => true,
+            'updated_at' => $timestamp,
+        ])->syncOriginal();
+    }
+
     /**
      * Returns false when the tenant was already suspended.
      */
@@ -107,18 +197,24 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     /**
      * The status is updated with a conditional query so concurrent requests cannot both apply.
      */
-    private function transitionStatus(TenantStatus $from, TenantStatus $to, mixed $suspendedAt): bool
+    private function transitionStatus(TenantStatus $from, TenantStatus $to, mixed $suspendedAt, bool $clearFailure = false): bool
     {
         $timestamp = $this->freshTimestamp();
+        $attributes = [
+            'status' => $to->value,
+            'suspended_at' => $suspendedAt,
+            'updated_at' => $timestamp,
+        ];
+
+        if ($clearFailure) {
+            $attributes['provisioning_error'] = null;
+            $attributes['provisioning_failed_at'] = null;
+        }
 
         $updated = static::query()
             ->whereKey($this->getKey())
             ->where('status', $from->value)
-            ->update([
-                'status' => $to->value,
-                'suspended_at' => $suspendedAt,
-                'updated_at' => $timestamp,
-            ]);
+            ->update($attributes);
 
         if ($updated === 0) {
             $this->refresh();
@@ -130,6 +226,7 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             'status' => $to,
             'suspended_at' => $suspendedAt,
             'updated_at' => $timestamp,
+            ...($clearFailure ? ['provisioning_error' => null, 'provisioning_failed_at' => null] : []),
         ])->syncOriginal();
 
         return true;

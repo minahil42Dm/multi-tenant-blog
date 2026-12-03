@@ -57,7 +57,7 @@ class ContactImportQueueTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts/import', [
+            ->post('http://alpha.localhost/admin/contacts/import', [
                 'file' => UploadedFile::fake()->createWithContent('people.csv', $csv),
             ])
             ->assertRedirect();
@@ -102,7 +102,7 @@ class ContactImportQueueTest extends TestCase
         $admin = $this->admin($tenant, 'admin@alpha.test');
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts/import', [
+            ->post('http://alpha.localhost/admin/contacts/import', [
                 'file' => UploadedFile::fake()->createWithContent(
                     'people.csv',
                     "name,email\nLater Person,later@example.com\n",

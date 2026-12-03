@@ -8,6 +8,7 @@ use App\Jobs\ImportContacts;
 use App\Models\Contact;
 use App\Models\ContactImport;
 use App\Models\Writer;
+use App\Support\TenantHome;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -38,7 +39,7 @@ class ContactImportController extends Controller
         ImportContacts::dispatch($import->id, (string) tenant()->getTenantKey());
 
         return redirect()
-            ->route('writer.contacts.imports.show', $import)
+            ->to(TenantHome::route('contacts.imports.show', $import))
             ->with('success', 'Import submitted.');
     }
 

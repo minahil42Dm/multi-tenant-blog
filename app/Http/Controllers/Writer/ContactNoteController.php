@@ -7,6 +7,7 @@ use App\Http\Requests\Writer\ContactNoteRequest;
 use App\Models\Contact;
 use App\Models\ContactNote;
 use App\Models\Writer;
+use App\Support\TenantHome;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -23,7 +24,7 @@ class ContactNoteController extends Controller
         $note->save();
 
         return redirect()
-            ->route('writer.contacts.show', $contact)
+            ->to(TenantHome::route('contacts.show', $contact))
             ->with('success', 'Note added.');
     }
 
@@ -36,7 +37,7 @@ class ContactNoteController extends Controller
         $note->update($request->validated());
 
         return redirect()
-            ->route('writer.contacts.show', $contact)
+            ->to(TenantHome::route('contacts.show', $contact))
             ->with('success', 'Note updated.');
     }
 
@@ -49,7 +50,7 @@ class ContactNoteController extends Controller
         $note->delete();
 
         return redirect()
-            ->route('writer.contacts.show', $contact)
+            ->to(TenantHome::route('contacts.show', $contact))
             ->with('success', 'Note deleted.');
     }
 

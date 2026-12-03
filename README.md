@@ -173,14 +173,17 @@ As a super admin, open `http://blogs.test/admin/tenants/create`. The wizard has 
 4. **Branding** (optional, can be skipped): an app name shown instead of the tenant name, primary and accent colors, and a JPEG, PNG, or WebP logo up to 2 MB. Anything left empty uses the platform defaults.
 5. **Review & create**: a summary of every step with links back to edit it. Only this step creates the tenant, and the server validates every field again.
 
-Creating the tenant then:
+Submitting the final step does not build the tenant database in the request. It saves the central tenant with status `provisioning`, saves the domains and branding, and dispatches `ProvisionTenantJob` after that transaction commits. The job then:
 
-- creates the central tenant record with the chosen ID, and its domains (the selected primary first),
-- creates and migrates a database named `tenant{tenant-id}` through the tenancy pipeline, and
-- creates the first account in that tenant database with the `admin` role and the `is_owner` flag, using a generated 24-character password (only its hash is stored in the tenant database), and
+- creates and migrates a database named `tenant{tenant-id}` with the same stancl `CreateDatabase` and `MigrateDatabase` jobs the `TenantCreated` pipeline uses for `Tenant::create()`,
+- creates the first account in that tenant database with the `admin` role and `is_owner`, using a 24-character password generated inside the job (only its hash is stored in the tenant database), and
 - stores an encrypted copy of that password (Laravel `encrypted` cast, keyed by `APP_KEY`) in the central `tenant_owner_credentials` table.
 
-If any part fails, the tenant, its domains, its database, its storage folder, the uploaded logo and the stored credential are all removed and the wizard shows an error. After creation the wizard opens the tenant page.
+The tenant becomes `active` only after all of those steps succeed. The details page then shows the first admin credentials card. Until then it shows Provisioning and does not offer the card. If the job exhausts its attempts, the tenant becomes `failed`, with a short reason and Retry and Delete actions. The password is never part of the queued payload.
+
+`Tenant::create()` (seeders and tenants that already exist) still runs the synchronous pipeline and stays `active`. Existing tenants are not re-provisioned.
+
+With `QUEUE_CONNECTION=sync` the job runs before the response, which is what the test suite uses. Locally, `QUEUE_PROVISIONING_CONNECTION=central` stores the job in the central `jobs` table on the `tenant-provisioning` queue, and the request returns as soon as that row is committed.
 
 ### First admin credentials and the tenant owner
 
@@ -192,11 +195,43 @@ The tenant's password hash is the source of truth. Before the card reports a pas
 
 The owner always stays a tenant admin. Other tenant admins cannot delete or demote the owner, or change the owner's email or password; the owner cannot demote or delete themselves. Ownership cannot be assigned through any form.
 
-Upgrading an existing installation: run `php artisan migrate` (creates `tenant_owner_credentials`) and `php artisan tenants:migrate` (adds `users.is_owner`, default `false`). Both migrations are additive. Existing tenants get **no** owner: no user is flagged and no credential is stored, so their tenant page shows no credentials card and their users keep the existing last-admin rules. Designating an owner for an existing tenant is a deliberate manual decision and is not automated.
+Upgrading an existing installation: run `php artisan migrate` (creates `tenant_owner_credentials` and adds the provisioning columns) and `php artisan tenants:migrate` (adds `users.is_owner`, default `false`). Both are additive. Existing tenants stay `active` and are not re-provisioned. They get **no** owner: no user is flagged and no credential is stored, so their tenant page shows no credentials card and their users keep the existing last-admin rules. Designating an owner for an existing tenant is a deliberate manual decision and is not automated.
 
 The tenant list at `http://blogs.test/admin/tenants` shows each tenant's name, status, domains (primary first), user and post counts, and created date. It can be searched by name or domain, filtered by status and is paginated; the search and filter stay in the URL across pages.
 
 Then link the domain in Herd (see above) and open the blog at `http://acme.blogs.test/`.
+
+## Queues and provisioning
+
+A **job** is a class with a `handle()` method that Laravel can run later. A **queue** is the list those jobs wait in. Provisioning creates a database and runs every tenant migration, which is too slow to do inside the browser request, so the request only records what the admin submitted and a worker does the rest. CSV import is the same kind of work: the upload is stored, and `ImportContacts` reads the file on a worker so a large file does not time the request out.
+
+The **queue connection** is where jobs are stored. `QUEUE_CONNECTION=database` stores them in the central `jobs` table. The **queue name** is which list a worker reads. Provisioning uses the name `tenant-provisioning`. Imports use the name `default`. They can share the `jobs` table and still be processed by different workers.
+
+The jobs table has to live in the **central** database. A tenant database does not exist until provisioning finishes, and a job must not be written into whichever tenant happens to be active. The `central` queue connection sets `'central' => true`, so tenancy does not attach a tenant id to the payload. `ProvisionTenantJob` starts by ending any tenant context, does its central work, and calls `tenant->run()` only for the owner and the logo. That call restores the previous context afterwards, including when it throws.
+
+A **worker** is a process that pulls jobs and runs them:
+
+```
+php artisan queue:work central --queue=tenant-provisioning --timeout=120
+```
+
+`--timeout=120` matches the job. The connection's `retry_after` is 180, so a second worker will not pick up a job that is still running. Leave this process running in its own terminal.
+
+Imports stay on the default connection:
+
+```
+php artisan queue:work database --queue=default
+```
+
+`php artisan queue:failed` lists jobs that used every attempt. `php artisan queue:retry {id}` runs one again, and `php artisan queue:retry all` runs every failed job. The provisioning job allows 3 attempts (`provisioning_tries`) and waits 5, then 15, then 30 seconds between them (`provisioning_backoff`). The tenant stays `provisioning` during those attempts and becomes `failed` only when they are used up. Retry on the tenant page is separate: it is for a super admin, it requires the `failed` status, and it dispatches a new job. A second click does nothing because the status is already `provisioning`.
+
+The job is idempotent. Creating the database is skipped once this attempt has claimed it. Migrations run only what is pending. A second run does not create another owner or another encrypted credential when the first admin and the credential are already there. If the owner row was saved but the credential was not, one replacement password is generated and further retries keep it. A database that already existed before the attempt is not claimed and is not dropped, including when the unfinished tenant is deleted.
+
+If a migration fails halfway, the tenant stays `provisioning` while attempts remain, and `failed` after that. The tables that migrated stay in place. Retry runs the migrations again, which continue from the last successful one, and then creates the owner if it is missing.
+
+A **scheduled task** is started by the system clock (`routes/console.php` runs `posts:publish-due` every minute). A queue job is started by a worker because a request dispatched it. They solve different problems.
+
+The lifecycle is: the wizard commits the central tenant, domains and branding; the job is pushed to `tenant-provisioning` after that commit; a worker creates the database, migrates it, creates the owner, stores the encrypted password and marks the tenant `active`. The details page polls every 5 seconds while the status is Provisioning and stops when it becomes Active or Failed.
 
 ## Managing tenants
 

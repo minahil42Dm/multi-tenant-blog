@@ -24,6 +24,8 @@ export default function Login({ status }) {
         <GuestLayout>
             <Head title="Sign in" />
 
+            <h1 className="mb-4 text-lg font-semibold text-slate-900">Sign in</h1>
+
             {status && (
                 <div className="mb-4 text-sm font-medium text-green-600">
                     {status}
@@ -66,7 +68,7 @@ export default function Login({ status }) {
 
                 <div className="mt-4 flex items-center justify-end">
                     <PrimaryButton disabled={processing}>
-                        Log in
+                        {processing ? 'Signing in…' : 'Log in'}
                     </PrimaryButton>
                 </div>
             </form>

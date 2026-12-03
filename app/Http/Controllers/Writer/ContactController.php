@@ -8,6 +8,7 @@ use App\Http\Requests\Writer\ShareContactRequest;
 use App\Models\Contact;
 use App\Models\Tag;
 use App\Models\Writer;
+use App\Support\TenantHome;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -87,7 +88,7 @@ class ContactController extends Controller
         $contact->tags()->sync($request->validated('tags') ?? []);
 
         return redirect()
-            ->route('writer.contacts.show', $contact)
+            ->to(TenantHome::route('contacts.show', $contact))
             ->with('success', 'Contact created.');
     }
 
@@ -137,7 +138,7 @@ class ContactController extends Controller
         $contact->sharedWith()->sync($ids);
 
         return redirect()
-            ->route('writer.contacts.show', $contact)
+            ->to(TenantHome::route('contacts.show', $contact))
             ->with('success', 'Sharing updated.');
     }
 
@@ -156,7 +157,7 @@ class ContactController extends Controller
         $contact->tags()->sync($request->validated('tags') ?? []);
 
         return redirect()
-            ->route('writer.contacts.show', $contact)
+            ->to(TenantHome::route('contacts.show', $contact))
             ->with('success', 'Contact updated.');
     }
 
@@ -167,7 +168,7 @@ class ContactController extends Controller
         $contact->delete();
 
         return redirect()
-            ->route('writer.contacts.index')
+            ->to(TenantHome::route('contacts.index'))
             ->with('success', 'Contact deleted.');
     }
 

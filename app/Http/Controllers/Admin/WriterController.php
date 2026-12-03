@@ -21,6 +21,8 @@ class WriterController extends Controller
 
     public function index(Request $request, string $centralDomain, Tenant $tenant): Response
     {
+        abort_if($tenant->isProvisioning() || $tenant->isFailed(), 409, 'This tenant is not ready yet.');
+
         $actor = $request->user();
         $canEnterTenant = $tenant->isActive() && $tenant->primaryDomainName() !== null;
 
@@ -52,6 +54,7 @@ class WriterController extends Controller
 
     public function create(string $centralDomain, Tenant $tenant): Response
     {
+        abort_if($tenant->isProvisioning() || $tenant->isFailed(), 409, 'This tenant is not ready yet.');
         abort_if($tenant->isSuspended(), 403, self::SUSPENDED_TENANT_MESSAGE);
 
         return Inertia::render('Admin/Tenants/Writers/Create', [
@@ -72,6 +75,9 @@ class WriterController extends Controller
      */
     public function store(StoreWriterRequest $request, string $centralDomain, Tenant $tenant): RedirectResponse
     {
+        abort_if($tenant->isProvisioning() || $tenant->isFailed(), 409, 'This tenant is not ready yet.');
+        abort_unless($tenant->isActive(), 403, self::SUSPENDED_TENANT_MESSAGE);
+
         $attributes = $request->safe()->only(['name', 'email', 'password']);
         $role = TenantUserRole::from($request->validated('role'));
 

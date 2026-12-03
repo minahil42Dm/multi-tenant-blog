@@ -226,7 +226,7 @@ class CentralRoleAuthorizationTest extends TestCase
         $support = User::factory()->support()->create();
 
         $this->actingAs($support)
-            ->get('http://alpha.localhost/dashboard')
+            ->get('http://alpha.localhost/app')
             ->assertRedirect(route('writer.login', absolute: false));
 
         $this->assertGuest('writer');
@@ -253,7 +253,7 @@ class CentralRoleAuthorizationTest extends TestCase
         $this->post('http://alpha.localhost/login', [
             'email' => 'ada@alpha.test',
             'password' => 'password',
-        ])->assertRedirect(route('writer.dashboard', absolute: false));
+        ])->assertRedirect(route('tenant.app.dashboard', absolute: false));
 
         $this->assertAuthenticated('writer');
         $this->assertGuest('web');

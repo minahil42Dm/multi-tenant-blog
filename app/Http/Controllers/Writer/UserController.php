@@ -21,9 +21,9 @@ class UserController extends Controller
 {
     public function index(): Response
     {
-        $this->authorizeUsers();
-
         $actor = $this->actor();
+
+        abort_unless($actor->isTenantAdmin(), 403);
         $adminCount = TenantUserGuard::adminCount();
 
         $users = Writer::query()
@@ -65,7 +65,7 @@ class UserController extends Controller
         $this->save($writer);
 
         return redirect()
-            ->route('writer.users.index')
+            ->route('tenant.admin.users.index')
             ->with('success', 'User created.');
     }
 
@@ -115,7 +115,7 @@ class UserController extends Controller
         });
 
         return redirect()
-            ->route('writer.users.index')
+            ->route('tenant.admin.users.index')
             ->with('success', 'User updated.');
     }
 
@@ -150,7 +150,7 @@ class UserController extends Controller
         });
 
         return redirect()
-            ->route('writer.users.index')
+            ->route('tenant.admin.users.index')
             ->with('success', 'User deleted.');
     }
 
@@ -183,6 +183,7 @@ class UserController extends Controller
             $fields = array_values(array_filter([
                 $writer->isDirty('email') ? 'email' : null,
                 $writer->isDirty('password') ? 'password' : null,
+                $writer->isDirty('role') ? 'role' : null,
             ]));
 
             throw ValidationException::withMessages(array_fill_keys(

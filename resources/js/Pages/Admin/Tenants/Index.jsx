@@ -1,3 +1,5 @@
+import Pagination from '@/Components/Pagination';
+import { primaryButtonClass } from '@/Components/buttonStyles';
 import FlashMessages from '@/Components/FlashMessages';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
@@ -8,9 +10,6 @@ import TextInput from '@/Components/TextInput';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-
-const paginationLabel = (label) =>
-    label.replace('&laquo;', '«').replace('&raquo;', '»');
 
 export default function Index({
     tenants,
@@ -60,7 +59,7 @@ export default function Index({
                     {can.manageTenants && (
                         <Link
                             href={route('admin.tenants.create')}
-                            className="inline-flex rounded-md bg-gray-800 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-gray-700"
+                            className={primaryButtonClass}
                         >
                             Create tenant
                         </Link>
@@ -76,7 +75,7 @@ export default function Index({
 
                     <form
                         onSubmit={submit}
-                        className="mb-4 flex flex-wrap items-end gap-3 bg-white p-4 shadow-sm sm:rounded-lg"
+                        className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                     >
                         <div className="min-w-64 flex-1">
                             <label
@@ -104,7 +103,7 @@ export default function Index({
                             </label>
                             <select
                                 id="status"
-                                className="mt-1 block rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                className="mt-1 block min-h-10 rounded-lg border-slate-300 text-sm shadow-sm focus:border-slate-900 focus:ring-slate-900"
                                 value={status}
                                 onChange={(event) => {
                                     setStatus(event.target.value);
@@ -130,7 +129,7 @@ export default function Index({
                     </form>
 
                     <div
-                        className={`overflow-x-auto bg-white shadow-sm sm:rounded-lg ${loading ? 'opacity-60' : ''}`}
+                        className={`overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm ${loading ? 'opacity-60' : ''}`}
                     >
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
@@ -139,13 +138,13 @@ export default function Index({
                                         (heading) => (
                                             <th
                                                 key={heading}
-                                                className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500"
+                                                className="px-4 py-3 text-left text-xs font-medium text-slate-500"
                                             >
                                                 {heading}
                                             </th>
                                         ),
                                     )}
-                                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500">
                                         Actions
                                     </th>
                                 </tr>
@@ -162,7 +161,7 @@ export default function Index({
                                                             {' '}
                                                             <Link
                                                                 href={route('admin.tenants.create')}
-                                                                className="text-indigo-600 underline"
+                                                                className="font-medium text-slate-700 underline"
                                                             >
                                                                 Create the first tenant
                                                             </Link>
@@ -176,7 +175,7 @@ export default function Index({
                                                     <button
                                                         type="button"
                                                         onClick={clearFilters}
-                                                        className="text-indigo-600 underline"
+                                                        className="font-medium text-slate-700 underline"
                                                     >
                                                         Clear filters
                                                     </button>
@@ -190,7 +189,7 @@ export default function Index({
                                         <td className="px-6 py-4 text-sm">
                                             <Link
                                                 href={route('admin.tenants.show', tenant.id)}
-                                                className="font-medium text-indigo-600 underline hover:text-indigo-800"
+                                                className="font-medium text-slate-900 underline"
                                             >
                                                 {tenant.name}
                                             </Link>
@@ -206,18 +205,18 @@ export default function Index({
                                                 <span className="text-gray-900">
                                                     {tenant.writer_count}
                                                 </span>
-                                                {can.viewTenantUsers && (
+                                                {can.viewTenantUsers && (tenant.is_active || tenant.is_suspended) && (
                                                     <Link
                                                         href={route('admin.tenants.writers.index', tenant.id)}
-                                                        className="text-indigo-600 underline hover:text-indigo-800"
+                                                        className="font-medium text-slate-700 underline"
                                                     >
                                                         View users
                                                     </Link>
                                                 )}
-                                                {can.manageTenantUsers && !tenant.is_suspended && (
+                                                {can.manageTenantUsers && tenant.is_active && (
                                                     <Link
                                                         href={route('admin.tenants.writers.create', tenant.id)}
-                                                        className="text-indigo-600 underline hover:text-indigo-800"
+                                                        className="font-medium text-slate-700 underline"
                                                     >
                                                         Add user
                                                     </Link>
@@ -234,7 +233,7 @@ export default function Index({
                                             <div className="flex flex-col items-start gap-2">
                                                 <Link
                                                     href={route('admin.tenants.show', tenant.id)}
-                                                    className="text-indigo-600 underline hover:text-indigo-800"
+                                                    className="font-medium text-slate-700 underline"
                                                 >
                                                     View details
                                                 </Link>
@@ -242,7 +241,7 @@ export default function Index({
                                                     <>
                                                         <Link
                                                             href={route('admin.tenants.edit', tenant.id)}
-                                                            className="text-indigo-600 underline hover:text-indigo-800"
+                                                            className="font-medium text-slate-700 underline"
                                                         >
                                                             Edit
                                                         </Link>
@@ -257,40 +256,7 @@ export default function Index({
                         </table>
                     </div>
 
-                    {pagination.total > 0 && (
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                            <p className="text-sm text-gray-600">
-                                Showing {pagination.from}–{pagination.to} of {pagination.total}
-                            </p>
-                            {pagination.last_page > 1 && (
-                                <nav className="flex flex-wrap gap-1" aria-label="Pagination">
-                                    {pagination.links.map((link, index) =>
-                                        link.url ? (
-                                            <Link
-                                                key={index}
-                                                href={link.url}
-                                                preserveScroll
-                                                className={`rounded-md border px-3 py-1 text-sm ${
-                                                    link.active
-                                                        ? 'border-gray-800 bg-gray-800 text-white'
-                                                        : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
-                                                }`}
-                                            >
-                                                {paginationLabel(link.label)}
-                                            </Link>
-                                        ) : (
-                                            <span
-                                                key={index}
-                                                className="rounded-md border border-gray-200 px-3 py-1 text-sm text-gray-400"
-                                            >
-                                                {paginationLabel(link.label)}
-                                            </span>
-                                        ),
-                                    )}
-                                </nav>
-                            )}
-                        </div>
-                    )}
+                    <Pagination pagination={pagination} />
                 </div>
             </div>
         </AuthenticatedLayout>

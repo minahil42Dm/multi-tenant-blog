@@ -1,9 +1,10 @@
+import FlashMessages from '@/Components/FlashMessages';
 import WriterLayout from '@/Layouts/WriterLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 export default function ImportResult({ import: result }) {
-    const success = usePage().props.flash?.success;
+    const area = usePage().props.auth.area;
     const summary = result.summary ?? { created: 0, skipped: 0, failed: 0, errors: [] };
     const pending = result.status === 'pending';
 
@@ -22,22 +23,16 @@ export default function ImportResult({ import: result }) {
     return (
         <WriterLayout
             header={
-                <h2 className="text-xl font-semibold leading-tight text-gray-800">
-                    Import summary
-                </h2>
+                <h1 className="text-xl font-semibold text-slate-900">Import summary</h1>
             }
         >
             <Head title="Import summary" />
 
-            <div className="py-12">
-                <div className="mx-auto max-w-3xl space-y-4 sm:px-6 lg:px-8">
-                    {success && (
-                        <div className="rounded-md bg-green-50 p-4 text-sm text-green-700">
-                            {success}
-                        </div>
-                    )}
+            <div className="px-4 py-8 sm:px-6">
+                <div className="mx-auto max-w-3xl space-y-4">
+                    <FlashMessages />
 
-                    <div className="bg-white p-6 shadow-sm sm:rounded-lg">
+                    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                         <p className="text-sm text-gray-600">
                             {result.filename} is {result.status}.
                         </p>
@@ -53,7 +48,7 @@ export default function ImportResult({ import: result }) {
                                 ['Failed', summary.failed],
                             ].map(([label, value]) => (
                                 <div key={label} className="rounded-md bg-gray-50 p-4">
-                                    <dt className="text-xs uppercase tracking-wider text-gray-500">
+                                    <dt className="text-sm font-medium text-slate-500">
                                         {label}
                                     </dt>
                                     <dd className="mt-1 text-2xl font-semibold text-gray-900">
@@ -75,7 +70,7 @@ export default function ImportResult({ import: result }) {
                         )}
 
                         <Link
-                            href={route('writer.contacts.index')}
+                            href={route(`${area}.contacts.index`)}
                             className="mt-6 inline-block text-sm text-gray-600 underline"
                         >
                             Back to contacts

@@ -6,12 +6,14 @@ use App\Enums\TenantUserRole;
 use App\Models\AuditLog;
 use App\Models\Domain;
 use App\Models\Tenant;
+use App\Models\TenantOwnerCredential;
 use App\Models\User;
 use App\Models\Writer;
 use App\Support\TenantBranding;
 use App\Support\TenantId;
 use App\Support\TenantLifecycle;
 use App\Support\TenantOwner;
+use App\Support\TenantWizardDraft;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
@@ -118,6 +120,58 @@ class TenantCreationWizardTest extends TestCase
             ->assertSessionHasNoErrors();
     }
 
+    public function test_a_validated_step_survives_a_fresh_visit_and_a_failed_step_does_not_replace_it(): void
+    {
+        $this->actingAs(User::factory()->superAdmin()->create());
+
+        $this->post(route('admin.tenants.create.validate', 1), [
+            'name' => 'Acme',
+            'tenant_id' => 'acme-restore',
+        ])->assertRedirect(route('admin.tenants.create'))
+            ->assertSessionHas(TenantWizardDraft::SESSION_KEY);
+
+        $this->get(route('admin.tenants.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('draft.step', 2)
+                ->where('draft.reached', 2)
+                ->where('draft.fields.name', 'Acme')
+                ->where('draft.fields.tenant_id', 'acme-restore'));
+
+        $this->from(route('admin.tenants.create'))
+            ->post(route('admin.tenants.create.validate', 2), [
+                'subdomain' => '',
+                'custom_domain' => '',
+                'primary_domain' => '',
+            ])
+            ->assertSessionHasErrors('primary_domain');
+
+        $this->get(route('admin.tenants.create'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('draft.step', 2)
+                ->where('draft.fields.tenant_id', 'acme-restore')
+                ->missing('draft.fields.primary_domain'));
+
+        $this->post(route('admin.tenants.create.validate', 2), [
+            'subdomain' => 'acme-restore',
+            'primary_domain' => 'subdomain',
+        ])->assertSessionHasNoErrors();
+
+        $this->get(route('admin.tenants.create'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('draft.step', 3)
+                ->where('draft.fields.subdomain', 'acme-restore')
+                ->where('draft.fields.primary_domain', 'subdomain')
+                ->where('draft.fields.name', 'Acme'));
+
+        $this->get(route('admin.tenants.index'))->assertOk();
+
+        $this->get(route('admin.tenants.create'))
+            ->assertInertia(fn (Assert $page) => $page->where('draft', null));
+
+        $this->assertSame(0, Tenant::query()->count());
+    }
+
     public function test_the_details_step_rejects_invalid_tenant_ids(): void
     {
         $this->actingAs(User::factory()->superAdmin()->create());
@@ -131,6 +185,9 @@ class TenantCreationWizardTest extends TestCase
         $this->post(route('admin.tenants.create.validate', 1), ['name' => '', 'tenant_id' => 'acme'])
             ->assertSessionHasErrors('name')
             ->assertSessionDoesntHaveErrors(['tenant_id', 'subdomain', 'admin_email', 'logo']);
+
+        $this->post(route('admin.tenants.create.validate', 1), ['name' => '   ', 'tenant_id' => 'acme'])
+            ->assertSessionHasErrors('name');
 
         $this->assertSame(0, Tenant::query()->count());
     }
@@ -292,6 +349,21 @@ class TenantCreationWizardTest extends TestCase
             ->assertSessionHasErrors(['admin_email'])
             ->assertSessionDoesntHaveErrors(['name', 'tenant_id', 'subdomain']);
 
+        $this->from(route('admin.tenants.create'))
+            ->post(route('admin.tenants.create.validate', 3), [
+                'admin_name' => '   ',
+                'admin_email' => '   ',
+            ])
+            ->assertSessionHasErrors(['admin_name', 'admin_email']);
+
+        $this->from(route('admin.tenants.create'))
+            ->post(route('admin.tenants.create.validate', 3), [
+                'admin_name' => '',
+                'admin_email' => 'owner@acme.test',
+            ])
+            ->assertSessionHasErrors('admin_name')
+            ->assertSessionDoesntHaveErrors('admin_email');
+
         $this->post(route('admin.tenants.create.validate', 3), ['admin_name' => 'Owner', 'admin_email' => 'owner@acme.test'])
             ->assertSessionHasNoErrors();
 
@@ -416,6 +488,40 @@ class TenantCreationWizardTest extends TestCase
         $this->assertSame(0, Tenant::query()->count());
     }
 
+    public function test_store_rejects_a_duplicate_tenant_id_without_treating_the_domain_as_taken(): void
+    {
+        Tenant::create(['id' => 'acme', 'name' => 'Existing']);
+
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->from(route('admin.tenants.create'))
+            ->post(route('admin.tenants.store'), $this->payload([
+                'tenant_id' => 'acme',
+                'subdomain' => 'other-blog',
+            ]))
+            ->assertRedirect(route('admin.tenants.create'))
+            ->assertSessionHasErrors(['tenant_id' => 'This tenant ID is already taken.'])
+            ->assertSessionDoesntHaveErrors(['subdomain', 'custom_domain', 'admin_email']);
+
+        $this->assertSame(1, Tenant::query()->count());
+        $this->assertFalse(Domain::query()->where('domain', 'other-blog.platform.test')->exists());
+    }
+
+    public function test_store_rejects_an_overlong_tenant_id_and_a_blank_admin_when_the_client_is_bypassed(): void
+    {
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->from(route('admin.tenants.create'))
+            ->post(route('admin.tenants.store'), $this->payload([
+                'tenant_id' => str_repeat('a', 59),
+                'admin_name' => '',
+                'admin_email' => 'not-an-email',
+            ]))
+            ->assertRedirect(route('admin.tenants.create'))
+            ->assertSessionHasErrors(['tenant_id', 'admin_name', 'admin_email']);
+
+        $this->assertSame(0, Tenant::query()->count());
+        $this->assertFileDoesNotExist(database_path('tenant'.str_repeat('a', 59)));
+    }
+
     public function test_the_new_tenant_admin_can_sign_in_on_the_primary_domain(): void
     {
         $this->actingAs(User::factory()->superAdmin()->create())
@@ -427,27 +533,30 @@ class TenantCreationWizardTest extends TestCase
         $this->post('http://acme.platform.test/login', [
             'email' => 'owner@acme.test',
             'password' => $password,
-        ])->assertRedirect('http://acme.platform.test/dashboard');
+        ])->assertRedirect('http://acme.platform.test/admin');
 
         $this->assertAuthenticated('writer');
     }
 
-    public function test_a_failed_provisioning_rolls_everything_back(): void
+    public function test_a_failed_provisioning_keeps_the_tenant_for_retry(): void
     {
-        $databasesBefore = $this->tenantDatabaseFiles();
-        Writer::creating(fn () => throw new RuntimeException('Tenant database rejected the admin.'));
+        Writer::creating(fn () => throw new RuntimeException('password leaked Secret-Password-123'));
 
         $this->actingAs(User::factory()->superAdmin()->create())
             ->from(route('admin.tenants.create'))
             ->post(route('admin.tenants.store'), $this->payload())
-            ->assertRedirect(route('admin.tenants.create'))
-            ->assertSessionHasErrors('provisioning');
+            ->assertRedirect(route('admin.tenants.show', 'acme'))
+            ->assertSessionHas('error');
 
-        $this->assertSame(0, Tenant::query()->count());
-        $this->assertSame(0, Domain::query()->count());
-        $this->assertSame($databasesBefore, $this->tenantDatabaseFiles());
-        $this->assertDirectoryDoesNotExist(storage_path('tenantacme'));
+        $tenant = Tenant::query()->findOrFail('acme');
+        $this->assertTrue($tenant->isFailed());
+        $this->assertTrue($tenant->provisioning_owns_database);
+        $this->assertSame(1, Domain::query()->count());
+        $this->assertFileExists(database_path('tenantacme'));
+        $this->assertSame(0, TenantOwnerCredential::query()->count());
         $this->assertFalse(AuditLog::query()->where('action', 'tenant.created')->exists());
+        $this->assertStringNotContainsString('Secret-Password-123', (string) $tenant->provisioning_error);
+        $this->assertStringNotContainsString('Secret-Password-123', serialize(session()->all()));
     }
 
     public function test_the_tenant_id_cannot_be_changed_after_creation(): void

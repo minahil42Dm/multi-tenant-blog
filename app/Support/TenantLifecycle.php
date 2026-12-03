@@ -2,15 +2,18 @@
 
 namespace App\Support;
 
-use App\Enums\TenantUserRole;
+use App\Enums\TenantStatus;
 use App\Exceptions\TenantDeletionException;
+use App\Jobs\ProvisionTenantJob;
 use App\Models\Domain;
 use App\Models\Tenant;
 use App\Models\TenantOwnerCredential;
-use App\Models\Writer;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Stancl\Tenancy\Database\Models\ImpersonationToken;
 use Throwable;
@@ -24,16 +27,24 @@ final class TenantLifecycle
     private const LOGO_PATTERN = '/^tenant-logos\/[A-Za-z0-9][A-Za-z0-9._-]*$/';
 
     /**
-     * Creates the tenant, its domains (the first one primary) and its first tenant admin, who
-     * becomes the tenant's default owner. The owner's password is always generated here: the
-     * tenant database gets its hash and the central credential an encrypted copy, so the
-     * plaintext never travels through a request, session or queue payload.
-     * Any failure removes everything created so far, including the tenant database.
+     * While true, the TenantCreated pipeline does not create a database. Provisioning
+     * does that later, inside ProvisionTenantJob. Tenant::create() leaves this false.
+     */
+    private static bool $deferPipeline = false;
+
+    public static function pipelineDeferred(): bool
+    {
+        return self::$deferPipeline;
+    }
+
+    /**
+     * Saves the central tenant, its domains and its branding, then dispatches provisioning.
+     * The tenant database, migrations, owner and password are created by ProvisionTenantJob,
+     * which generates the password itself so a queued payload never contains it.
      *
-     * The logo is stored in the new tenant's own disk, so the rollback removes it together
-     * with the tenant's storage folder.
-     *
-     * Passing an `id` uses it as the tenant ID; otherwise stancl generates a UUID.
+     * The central row is saved without the TenantCreated pipeline. That pipeline stays in
+     * place for Tenant::create(), which existing tenants and seeders still use synchronously.
+     * Passing an `id` uses it as the tenant ID; otherwise stancl's generator supplies one.
      *
      * @param  array{id?: string, name: string, app_name?: string, brand_color?: string, accent_color?: string}  $attributes
      * @param  array<int, string>  $domains
@@ -41,52 +52,101 @@ final class TenantLifecycle
      *
      * @throws Throwable
      */
-    public static function provision(array $attributes, array $domains, array $admin, ?UploadedFile $logo = null): Tenant
+    public static function provision(array $attributes, array $domains, array $admin, ?UploadedFile $logo = null, ?User $actor = null): Tenant
     {
-        $tenant = new Tenant($attributes);
-
-        if ($tenant->getKey() !== null && TenantId::databaseExists((string) $tenant->getKey())) {
-            throw new RuntimeException('A database for tenant ID "'.$tenant->getKey().'" already exists.');
-        }
+        $stagedLogo = null;
 
         try {
-            $tenant->save();
+            $tenant = DB::transaction(function () use ($attributes, $domains, $admin, $logo, &$stagedLogo): Tenant {
+                $tenant = new Tenant($attributes);
 
-            foreach (array_values($domains) as $index => $domain) {
-                $tenant->domains()->create([
-                    'domain' => $domain,
-                    'is_primary' => $index === 0,
+                if ($tenant->getKey() !== null && TenantId::databaseExists((string) $tenant->getKey())) {
+                    throw new RuntimeException('A database for tenant ID "'.$tenant->getKey().'" already exists.');
+                }
+
+                $tenant->forceFill([
+                    'status' => TenantStatus::Provisioning,
+                    'pending_owner_name' => $admin['name'],
+                    'pending_owner_email' => $admin['email'],
                 ]);
-            }
 
-            if ($logo !== null) {
-                $tenant->update(['logo' => $tenant->run(fn () => TenantBranding::storeAsset($logo))]);
-            }
+                self::$deferPipeline = true;
 
-            $password = TenantOwner::generatePassword();
+                try {
+                    $tenant->save();
+                } finally {
+                    self::$deferPipeline = false;
+                }
 
-            $owner = $tenant->run(function () use ($admin, $password): Writer {
-                $owner = new Writer;
-                $owner->forceFill([
-                    'name' => $admin['name'],
-                    'email' => $admin['email'],
-                    'password' => $password,
-                    'role' => TenantUserRole::Admin,
-                    'is_owner' => true,
-                ])->save();
+                foreach (array_values($domains) as $index => $domain) {
+                    $tenant->domains()->create([
+                        'domain' => $domain,
+                        'is_primary' => $index === 0,
+                    ]);
+                }
 
-                return $owner;
+                if ($logo !== null) {
+                    $extension = strtolower((string) $logo->guessExtension());
+                    $extension = in_array($extension, ['jpg', 'jpeg', 'png', 'webp'], true) ? $extension : 'png';
+                    $stagedLogo = $logo->storeAs(
+                        'provisioning-logos/'.$tenant->getKey(),
+                        (string) Str::uuid().'.'.$extension,
+                        'local',
+                    );
+
+                    if (! is_string($stagedLogo)) {
+                        throw new RuntimeException('The logo could not be stored for provisioning.');
+                    }
+
+                    $tenant->pending_logo = $stagedLogo;
+                    $tenant->save();
+                }
+
+                return $tenant;
             });
-
-            TenantOwner::storeCredential($tenant, $owner, $password);
-            unset($password);
         } catch (Throwable $exception) {
-            self::discard($tenant);
+            if (is_string($stagedLogo)) {
+                Storage::disk('local')->delete($stagedLogo);
+            }
 
             throw $exception;
         }
 
-        return $tenant;
+        self::dispatchProvisioning($tenant, $actor);
+
+        return $tenant->fresh() ?? $tenant;
+    }
+
+    public static function dispatchProvisioning(Tenant $tenant, ?User $actor): void
+    {
+        ProvisionTenantJob::dispatch((string) $tenant->getTenantKey(), $actor?->getKey());
+    }
+
+    /**
+     * Removes a provisioning or failed tenant without dropping a database this attempt
+     * does not own. The caller has already checked provisioning_owns_database.
+     */
+    public static function deleteWithoutDatabase(Tenant $tenant): void
+    {
+        if ($tenant->provisioning_owns_database) {
+            throw new RuntimeException('This tenant database is owned by provisioning and cannot be abandoned.');
+        }
+
+        $tenantId = (string) $tenant->getTenantKey();
+        $databaseExists = TenantId::databaseExists($tenantId);
+
+        $tenant->domains()->get()->each->delete();
+        ImpersonationToken::query()->where('tenant_id', $tenantId)->delete();
+        TenantOwnerCredential::query()->where('tenant_id', $tenantId)->delete();
+        Tenant::withoutEvents(fn () => $tenant->delete());
+
+        if (is_string($tenant->pending_logo)) {
+            Storage::disk('local')->delete($tenant->pending_logo);
+        }
+
+        if (! $databaseExists) {
+            self::deleteTenantStorage($tenantId);
+        }
     }
 
     /**
@@ -138,29 +198,6 @@ final class TenantLifecycle
         if (self::isManagedLogo($path)) {
             Storage::disk('public')->delete($path);
         }
-    }
-
-    /**
-     * Removes a half-created tenant. Used only while provisioning.
-     */
-    private static function discard(Tenant $tenant): void
-    {
-        if (! $tenant->exists) {
-            return;
-        }
-
-        $tenantId = (string) $tenant->getTenantKey();
-
-        try {
-            $tenant->delete();
-        } catch (Throwable $exception) {
-            report($exception);
-        }
-
-        Domain::query()->where('tenant_id', $tenantId)->delete();
-        TenantOwnerCredential::query()->where('tenant_id', $tenantId)->delete();
-        Tenant::query()->whereKey($tenantId)->delete();
-        self::deleteTenantStorage($tenantId);
     }
 
     private static function deleteTenantStorage(string $tenantId): void

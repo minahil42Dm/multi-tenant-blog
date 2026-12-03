@@ -53,6 +53,12 @@ class StoreTenantRequest extends FormRequest
             $this->merge(['custom_domain' => DomainName::normalize($this->input('custom_domain'))]);
         }
 
+        foreach (['name', 'admin_name', 'app_name'] as $field) {
+            if (is_string($this->input($field))) {
+                $this->merge([$field => trim($this->input($field))]);
+            }
+        }
+
         foreach (['brand_color', 'accent_color', 'admin_email'] as $field) {
             if (is_string($this->input($field))) {
                 $this->merge([$field => strtolower(trim($this->input($field)))]);

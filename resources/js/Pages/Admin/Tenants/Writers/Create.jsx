@@ -34,7 +34,7 @@ export default function Create({ tenant, roles }) {
 
             <div className="py-12">
                 <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                    <div className="bg-white p-6 shadow-sm sm:rounded-lg">
+                    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                         <p className="mb-6 text-sm text-gray-600">
                             The user will sign in at{' '}
                             <span className="font-medium text-gray-900">
@@ -79,7 +79,7 @@ export default function Create({ tenant, roles }) {
                                 <InputLabel htmlFor="role" value="Role" />
                                 <select
                                     id="role"
-                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    className="mt-1 block min-h-10 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-slate-900 focus:ring-slate-900"
                                     value={data.role}
                                     onChange={(event) => setData('role', event.target.value)}
                                     required

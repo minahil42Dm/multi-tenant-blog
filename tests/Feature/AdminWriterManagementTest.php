@@ -106,7 +106,7 @@ class AdminWriterManagementTest extends TestCase
         $this->post('http://alpha.localhost/login', [
             'email' => 'ada@alpha.test',
             'password' => 'password',
-        ])->assertRedirect(route('writer.dashboard', absolute: false));
+        ])->assertRedirect(route('tenant.app.dashboard', absolute: false));
 
         $this->post("http://alpha.localhost/admin/tenants/{$tenant->id}/writers", $this->writerData())
             ->assertNotFound();
@@ -266,7 +266,7 @@ class AdminWriterManagementTest extends TestCase
         $this->post('http://alpha.localhost/login', [
             'email' => 'ada@alpha.test',
             'password' => 'secret-password',
-        ])->assertRedirect(route('writer.dashboard', absolute: false));
+        ])->assertRedirect(route('tenant.app.dashboard', absolute: false));
 
         $this->assertAuthenticated('writer');
     }

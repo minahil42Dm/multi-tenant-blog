@@ -108,7 +108,7 @@ class TenantUserManagementTest extends TestCase
         $central = User::factory()->create(['email' => 'central@example.com']);
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/writers')
+            ->get('http://alpha.localhost/admin/users')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Writer/Users/Index')
@@ -119,7 +119,7 @@ class TenantUserManagementTest extends TestCase
                 ->missing('auth.can.manageTenants'));
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/writers', $this->userData())
+            ->post('http://alpha.localhost/admin/users', $this->userData())
             ->assertRedirect();
 
         $writer = $tenant->run(fn () => Writer::query()->where('email', 'ada@alpha.test')->first());
@@ -128,7 +128,7 @@ class TenantUserManagementTest extends TestCase
         $this->assertSame(TenantUserRole::Writer, $writer->role);
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$writer->id, [
+            ->put('http://alpha.localhost/admin/users/'.$writer->id, [
                 'name' => 'Ada Edited',
                 'email' => 'ada@alpha.test',
                 'role' => TenantUserRole::Admin->value,
@@ -149,7 +149,7 @@ class TenantUserManagementTest extends TestCase
         $this->post('http://alpha.localhost/login', [
             'email' => 'ada@alpha.test',
             'password' => 'new-password',
-        ])->assertRedirect(route('writer.dashboard', absolute: false));
+        ])->assertRedirect(route('tenant.admin.dashboard', absolute: false));
 
         $this->post('http://alpha.localhost/logout');
 
@@ -159,7 +159,7 @@ class TenantUserManagementTest extends TestCase
         ])->assertSessionHasErrors('email');
 
         $this->actingAs($admin, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$writer->id)
+            ->delete('http://alpha.localhost/admin/users/'.$writer->id)
             ->assertRedirect();
 
         $tenant->run(fn () => $this->assertNull($writer->fresh()));
@@ -173,7 +173,7 @@ class TenantUserManagementTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($writer, 'writer')
-            ->get('http://alpha.localhost/dashboard')
+            ->get('http://alpha.localhost/app')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('auth.can.manageUsers', false)
@@ -182,22 +182,22 @@ class TenantUserManagementTest extends TestCase
 
         foreach (['get', 'post'] as $method) {
             $this->actingAs($writer, 'writer')
-                ->{$method}('http://alpha.localhost/writers', $this->userData([
+                ->{$method}('http://alpha.localhost/admin/users', $this->userData([
                     'role' => TenantUserRole::Admin->value,
                 ]))
                 ->assertForbidden();
         }
 
         $this->actingAs($writer, 'writer')
-            ->get('http://alpha.localhost/writers/create')
+            ->get('http://alpha.localhost/admin/users/create')
             ->assertForbidden();
 
         $this->actingAs($writer, 'writer')
-            ->get('http://alpha.localhost/writers/'.$admin->id.'/edit')
+            ->get('http://alpha.localhost/admin/users/'.$admin->id.'/edit')
             ->assertForbidden();
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/writers/'.$admin->id, [
+            ->put('http://alpha.localhost/admin/users/'.$admin->id, [
                 'name' => 'Taken Over',
                 'email' => 'admin@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -205,7 +205,7 @@ class TenantUserManagementTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($writer, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$admin->id)
+            ->delete('http://alpha.localhost/admin/users/'.$admin->id)
             ->assertForbidden();
 
         $tenant->run(function () use ($admin) {
@@ -221,7 +221,7 @@ class TenantUserManagementTest extends TestCase
         $second = $this->admin($tenant, 'second@alpha.test', 'Second');
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$admin->id, [
+            ->put('http://alpha.localhost/admin/users/'.$admin->id, [
                 'name' => 'Admin',
                 'email' => 'admin@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -229,7 +229,7 @@ class TenantUserManagementTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($admin, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$admin->id)
+            ->delete('http://alpha.localhost/admin/users/'.$admin->id)
             ->assertForbidden();
 
         $tenant->run(function () use ($admin) {
@@ -238,7 +238,7 @@ class TenantUserManagementTest extends TestCase
         });
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$second->id, [
+            ->put('http://alpha.localhost/admin/users/'.$second->id, [
                 'name' => 'Second',
                 'email' => 'second@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -248,7 +248,7 @@ class TenantUserManagementTest extends TestCase
         $tenant->run(fn () => $this->assertSame(TenantUserRole::Writer, $second->fresh()->role));
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$admin->id, [
+            ->put('http://alpha.localhost/admin/users/'.$admin->id, [
                 'name' => 'Admin',
                 'email' => 'admin@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -256,7 +256,7 @@ class TenantUserManagementTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($admin, 'writer')
-            ->delete('http://alpha.localhost/writers/'.$admin->id)
+            ->delete('http://alpha.localhost/admin/users/'.$admin->id)
             ->assertForbidden();
 
         $tenant->run(fn () => $this->assertSame(TenantUserRole::Admin, $admin->fresh()->role));
@@ -271,7 +271,7 @@ class TenantUserManagementTest extends TestCase
         $betaAdmin = $this->admin($beta, 'admin@beta.test');
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/writers', $this->userData())
+            ->post('http://alpha.localhost/admin/users', $this->userData())
             ->assertSessionHasErrors('email');
 
         $alpha->run(fn () => $this->assertSame(1, Writer::query()->where('email', 'ada@alpha.test')->count()));
@@ -280,7 +280,7 @@ class TenantUserManagementTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->actingAs($betaAdmin, 'writer')
-            ->post('http://beta.localhost/writers', $this->userData())
+            ->post('http://beta.localhost/admin/users', $this->userData())
             ->assertRedirect();
 
         $beta->run(fn () => $this->assertSame(1, Writer::query()->where('email', 'ada@alpha.test')->count()));
@@ -297,11 +297,11 @@ class TenantUserManagementTest extends TestCase
         $alpha->run(fn () => $this->assertNull(Writer::query()->find($betaUser->id)));
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/writers/'.$betaUser->id.'/edit')
+            ->get('http://alpha.localhost/admin/users/'.$betaUser->id.'/edit')
             ->assertNotFound();
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$betaUser->id, [
+            ->put('http://alpha.localhost/admin/users/'.$betaUser->id, [
                 'name' => 'Hijacked',
                 'email' => 'ada@beta.test',
                 'role' => TenantUserRole::Admin->value,
@@ -331,7 +331,7 @@ class TenantUserManagementTest extends TestCase
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->get('http://beta.localhost/writers/'.$betaUser->id.'/edit')
+            ->get('http://beta.localhost/admin/users/'.$betaUser->id.'/edit')
             ->assertForbidden();
 
         $beta->run(fn () => $this->assertSame('Beta Ada', $betaUser->fresh()->name));
@@ -352,9 +352,9 @@ class TenantUserManagementTest extends TestCase
         ]));
 
         $this->actingAs($admin, 'writer')
-            ->from('http://alpha.localhost/writers')
-            ->delete('http://alpha.localhost/writers/'.$writer->id)
-            ->assertRedirect('http://alpha.localhost/writers')
+            ->from('http://alpha.localhost/admin/users')
+            ->delete('http://alpha.localhost/admin/users/'.$writer->id)
+            ->assertRedirect('http://alpha.localhost/admin/users')
             ->assertSessionHasErrors('user');
 
         $tenant->run(function () use ($writer, $post) {
@@ -369,7 +369,7 @@ class TenantUserManagementTest extends TestCase
         $admin = $this->admin($tenant, 'admin@alpha.test');
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/writers', $this->userData([
+            ->post('http://alpha.localhost/admin/users', $this->userData([
                 'role' => 'owner',
             ]))
             ->assertSessionHasErrors('role');
@@ -382,13 +382,13 @@ class TenantUserManagementTest extends TestCase
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
         $admin = $this->admin($tenant, 'admin@alpha.test');
 
-        $this->get('http://alpha.localhost/writers')
+        $this->get('http://alpha.localhost/admin/users')
             ->assertRedirect(route('writer.login', absolute: false));
 
         $this->assertTrue($tenant->suspend());
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/writers')
+            ->get('http://alpha.localhost/admin/users')
             ->assertStatus(503);
     }
 
@@ -399,7 +399,7 @@ class TenantUserManagementTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$writer->id, [
+            ->put('http://alpha.localhost/admin/users/'.$writer->id, [
                 'name' => 'Ada',
                 'email' => 'admin@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -417,7 +417,7 @@ class TenantUserManagementTest extends TestCase
         $hash = $tenant->run(fn () => $writer->fresh()->password);
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$writer->id, [
+            ->put('http://alpha.localhost/admin/users/'.$writer->id, [
                 'name' => 'Ada Renamed',
                 'email' => 'ada@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -443,7 +443,7 @@ class TenantUserManagementTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$writer->id, [
+            ->put('http://alpha.localhost/admin/users/'.$writer->id, [
                 'name' => 'Ada',
                 'email' => 'ada@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -461,7 +461,7 @@ class TenantUserManagementTest extends TestCase
         $admin = $this->admin($tenant, 'admin@alpha.test');
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/writers', $this->userData([
+            ->post('http://alpha.localhost/admin/users', $this->userData([
                 'name' => 'Second Admin',
                 'email' => 'second@alpha.test',
                 'role' => TenantUserRole::Admin->value,
@@ -482,7 +482,7 @@ class TenantUserManagementTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($admin, 'writer')
-            ->patch('http://alpha.localhost/writers/'.$writer->id, [
+            ->patch('http://alpha.localhost/admin/users/'.$writer->id, [
                 'name' => 'Patched Ada',
                 'email' => 'ada@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -512,17 +512,17 @@ class TenantUserManagementTest extends TestCase
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->get('http://beta.localhost/writers')
+            ->get('http://beta.localhost/admin/users')
             ->assertForbidden();
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->get('http://beta.localhost/posts')
+            ->get('http://beta.localhost/app/posts')
             ->assertForbidden();
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->put('http://beta.localhost/writers/'.$betaWriter->id, [
+            ->put('http://beta.localhost/admin/users/'.$betaWriter->id, [
                 'name' => 'Hijacked',
                 'email' => 'ada@beta.test',
                 'role' => TenantUserRole::Admin->value,
@@ -539,7 +539,7 @@ class TenantUserManagementTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$admin->id, [
+            ->put('http://alpha.localhost/admin/users/'.$admin->id, [
                 'name' => 'Admin',
                 'email' => 'admin@alpha.test',
                 'role' => TenantUserRole::Admin->value,
@@ -549,7 +549,7 @@ class TenantUserManagementTest extends TestCase
             ->assertSessionHasErrors('current_password');
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$admin->id, [
+            ->put('http://alpha.localhost/admin/users/'.$admin->id, [
                 'name' => 'Admin',
                 'email' => 'admin@alpha.test',
                 'role' => TenantUserRole::Admin->value,
@@ -560,7 +560,7 @@ class TenantUserManagementTest extends TestCase
             ->assertSessionHasErrors('current_password');
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$writer->id, [
+            ->put('http://alpha.localhost/admin/users/'.$writer->id, [
                 'name' => 'Ada',
                 'email' => 'ada@alpha.test',
                 'role' => TenantUserRole::Writer->value,
@@ -571,7 +571,7 @@ class TenantUserManagementTest extends TestCase
             ->assertSessionDoesntHaveErrors('current_password');
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$admin->id, [
+            ->put('http://alpha.localhost/admin/users/'.$admin->id, [
                 'name' => 'Admin',
                 'email' => 'admin@alpha.test',
                 'role' => TenantUserRole::Admin->value,
@@ -587,10 +587,11 @@ class TenantUserManagementTest extends TestCase
         });
     }
 
-    public function test_credential_changes_during_impersonation_are_validation_errors(): void
+    public function test_an_impersonated_admin_cannot_manage_users_or_change_credentials(): void
     {
         $tenant = $this->createTenant('alpha.localhost', 'Alpha');
         $admin = $this->admin($tenant, 'admin@alpha.test');
+        $tenant->run(fn () => $admin->forceFill(['is_owner' => true])->save());
         $writer = $this->writer($tenant, 'ada@alpha.test');
         $central = User::factory()->superAdmin()->create();
 
@@ -601,26 +602,29 @@ class TenantUserManagementTest extends TestCase
         $token = ImpersonationToken::query()->latest('created_at')->firstOrFail()->token;
 
         $this->post('http://alpha.localhost/impersonate', ['token' => $token])
-            ->assertRedirect();
+            ->assertRedirect('http://alpha.localhost/admin');
 
-        $this->put('http://alpha.localhost/writers/'.$writer->id, [
+        $this->get('http://alpha.localhost/admin/users')->assertOk();
+
+        $this->put('http://alpha.localhost/admin/users/'.$writer->id, [
             'name' => 'Ada',
             'email' => 'ada@alpha.test',
-            'role' => TenantUserRole::Writer->value,
+            'role' => TenantUserRole::Admin->value,
             'password' => 'new-password',
             'password_confirmation' => 'new-password',
-        ])->assertSessionHasErrors('password');
+        ])->assertForbidden();
 
-        $this->put('http://alpha.localhost/writers/'.$writer->id, [
+        $this->put('http://alpha.localhost/admin/users/'.$writer->id, [
             'name' => 'Ada',
             'email' => 'renamed@alpha.test',
             'role' => TenantUserRole::Writer->value,
-        ])->assertSessionHasErrors('email');
+        ])->assertForbidden();
 
         $tenant->run(function () use ($writer) {
             $fresh = $writer->fresh();
 
             $this->assertSame('ada@alpha.test', $fresh->email);
+            $this->assertSame(TenantUserRole::Writer, $fresh->role);
             $this->assertTrue(Hash::check('password', $fresh->password));
         });
     }
@@ -647,7 +651,7 @@ class TenantUserManagementTest extends TestCase
         });
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/writers/'.$writer->id, [
+            ->put('http://alpha.localhost/admin/users/'.$writer->id, [
                 'name' => 'Ada',
                 'email' => 'race@alpha.test',
                 'role' => TenantUserRole::Writer->value,

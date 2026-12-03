@@ -39,7 +39,7 @@ final class TenantImpersonation
         return $details;
     }
 
-    public static function remember(Request $request, Writer $actor, Writer $target): void
+    public static function remember(Request $request, Writer $actor, Writer $target, ?string $chainId = null): void
     {
         $request->session()->put(self::SESSION_KEY, [
             'actor_id' => (int) $actor->getKey(),
@@ -50,6 +50,7 @@ final class TenantImpersonation
             'writer_email' => $target->email,
             'tenant_id' => (string) tenant()->getTenantKey(),
             'started_at' => now()->toIso8601String(),
+            'chain_id' => $chainId,
         ]);
     }
 

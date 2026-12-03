@@ -1,4 +1,6 @@
+import ConfirmDialog from '@/Components/ConfirmDialog';
 import DangerButton from '@/Components/DangerButton';
+import FlashMessages from '@/Components/FlashMessages';
 import InputError from '@/Components/InputError';
 import PrimaryButton from '@/Components/PrimaryButton';
 import WriterLayout from '@/Layouts/WriterLayout';
@@ -6,17 +8,19 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 export default function Show({ contact, notes, shareUsers = [] }) {
-    const success = usePage().props.flash?.success;
+    const area = usePage().props.auth.area;
     const noteForm = useForm({ body: '' });
     const editForm = useForm({ body: '' });
     const shareForm = useForm({
         users: shareUsers.filter((user) => user.shared).map((user) => user.id),
     });
     const [editing, setEditing] = useState(null);
+    const [pending, setPending] = useState(null);
+    const [deleting, setDeleting] = useState(false);
 
     const addNote = (event) => {
         event.preventDefault();
-        noteForm.post(route('writer.contacts.notes.store', contact.id), {
+        noteForm.post(route(`${area}.contacts.notes.store`, contact.id), {
             preserveScroll: true,
             onSuccess: () => noteForm.reset('body'),
         });
@@ -24,16 +28,29 @@ export default function Show({ contact, notes, shareUsers = [] }) {
 
     const saveNote = (event) => {
         event.preventDefault();
-        editForm.put(route('writer.contacts.notes.update', [contact.id, editing]), {
+        editForm.put(route(`${area}.contacts.notes.update`, [contact.id, editing]), {
             preserveScroll: true,
             onSuccess: () => setEditing(null),
         });
     };
 
-    const destroyContact = () => {
-        if (confirm(`Delete ${contact.name}?`)) {
-            router.delete(route('writer.contacts.destroy', contact.id));
+    const confirmDelete = () => {
+        if (!pending) {
+            return;
         }
+
+        const url = pending === 'contact'
+            ? route(`${area}.contacts.destroy`, contact.id)
+            : route(`${area}.contacts.notes.destroy`, [contact.id, pending.id]);
+
+        setDeleting(true);
+        router.delete(url, {
+            preserveScroll: pending !== 'contact',
+            onFinish: () => {
+                setDeleting(false);
+                setPending(null);
+            },
+        });
     };
 
     const toggleShare = (id) => {
@@ -46,17 +63,9 @@ export default function Show({ contact, notes, shareUsers = [] }) {
 
     const saveShares = (event) => {
         event.preventDefault();
-        shareForm.put(route('writer.contacts.shares.update', contact.id), {
+        shareForm.put(route(`${area}.contacts.shares.update`, contact.id), {
             preserveScroll: true,
         });
-    };
-
-    const destroyNote = (note) => {
-        if (confirm('Delete this note?')) {
-            router.delete(route('writer.contacts.notes.destroy', [contact.id, note.id]), {
-                preserveScroll: true,
-            });
-        }
     };
 
     const details = [
@@ -77,12 +86,12 @@ export default function Show({ contact, notes, shareUsers = [] }) {
                     </h2>
                     <div className="flex gap-2">
                         {contact.can_update && (
-                            <Link href={route('writer.contacts.edit', contact.id)}>
+                            <Link href={route(`${area}.contacts.edit`, contact.id)}>
                                 <PrimaryButton>Edit</PrimaryButton>
                             </Link>
                         )}
                         {contact.can_delete && (
-                            <DangerButton type="button" onClick={destroyContact}>
+                            <DangerButton type="button" onClick={() => setPending('contact')}>
                                 Delete
                             </DangerButton>
                         )}
@@ -95,15 +104,11 @@ export default function Show({ contact, notes, shareUsers = [] }) {
             <div className="py-12">
                 <div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-3 sm:px-6 lg:px-8">
                     <div className="space-y-6 lg:col-span-1">
-                        {success && (
-                            <div className="rounded-md bg-green-50 p-4 text-sm text-green-700">
-                                {success}
-                            </div>
-                        )}
-                        <div className="bg-white p-6 shadow-sm sm:rounded-lg">
+                        <FlashMessages />
+                        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                             <dl className="space-y-3 text-sm">
                                 <div>
-                                    <dt className="text-xs uppercase tracking-wider text-gray-500">Owner</dt>
+                                    <dt className="text-sm font-medium text-slate-500">Owner</dt>
                                     <dd className="text-gray-900">
                                         {contact.owner}
                                         {contact.shared ? ' · Shared' : ' · Private'}
@@ -111,7 +116,7 @@ export default function Show({ contact, notes, shareUsers = [] }) {
                                 </div>
                                 {details.map(([label, value]) => (
                                     <div key={label}>
-                                        <dt className="text-xs uppercase tracking-wider text-gray-500">{label}</dt>
+                                        <dt className="text-sm font-medium text-slate-500">{label}</dt>
                                         <dd className="text-gray-900">{value || '—'}</dd>
                                     </div>
                                 ))}
@@ -123,13 +128,13 @@ export default function Show({ contact, notes, shareUsers = [] }) {
                                     </span>
                                 ))}
                             </div>
-                            <Link href={route('writer.contacts.index')} className="mt-6 inline-block text-sm text-gray-600 underline">
+                            <Link href={route(`${area}.contacts.index`)} className="mt-6 inline-block text-sm text-gray-600 underline">
                                 Back to contacts
                             </Link>
                         </div>
 
                         {contact.can_share && (
-                            <form onSubmit={saveShares} className="bg-white p-6 shadow-sm sm:rounded-lg">
+                            <form onSubmit={saveShares} className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                                 <h3 className="text-sm font-semibold text-gray-800">Sharing</h3>
                                 <p className="mt-1 text-sm text-gray-600">
                                     This contact stays private until you share it. Shared users can view it and add notes. Only the owner and a tenant admin can edit, delete, or change sharing.
@@ -162,7 +167,7 @@ export default function Show({ contact, notes, shareUsers = [] }) {
                         )}
                     </div>
 
-                    <div className="bg-white p-6 shadow-sm sm:rounded-lg lg:col-span-2">
+                    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
                         <h3 className="text-sm font-semibold text-gray-800">Notes</h3>
                         <ol className="mt-4 space-y-4">
                             {notes.length === 0 && (
@@ -178,7 +183,7 @@ export default function Show({ contact, notes, shareUsers = [] }) {
                                             <textarea
                                                 value={editForm.data.body}
                                                 onChange={(event) => editForm.setData('body', event.target.value)}
-                                                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                className="block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-slate-900 focus:ring-slate-900"
                                                 rows={3}
                                             />
                                             <InputError message={editForm.errors.body} />
@@ -204,7 +209,7 @@ export default function Show({ contact, notes, shareUsers = [] }) {
                                             >
                                                 Edit
                                             </button>
-                                            <button type="button" className="text-red-700 underline" onClick={() => destroyNote(note)}>
+                                            <button type="button" className="text-red-700 underline" onClick={() => setPending(note)}>
                                                 Delete
                                             </button>
                                         </div>
@@ -221,7 +226,7 @@ export default function Show({ contact, notes, shareUsers = [] }) {
                                 id="body"
                                 value={noteForm.data.body}
                                 onChange={(event) => noteForm.setData('body', event.target.value)}
-                                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                className="block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-slate-900 focus:ring-slate-900"
                                 rows={3}
                             />
                             <InputError message={noteForm.errors.body} />
@@ -230,6 +235,18 @@ export default function Show({ contact, notes, shareUsers = [] }) {
                     </div>
                 </div>
             </div>
+            <ConfirmDialog
+                show={pending !== null}
+                title={pending === 'contact' ? `Delete ${contact.name}?` : 'Delete this note?'}
+                confirmLabel={pending === 'contact' ? 'Delete contact' : 'Delete note'}
+                processing={deleting}
+                onClose={() => setPending(null)}
+                onConfirm={confirmDelete}
+            >
+                {pending === 'contact'
+                    ? 'Notes and shares for this contact are removed with it.'
+                    : 'This note is removed from the contact.'}
+            </ConfirmDialog>
         </WriterLayout>
     );
 }

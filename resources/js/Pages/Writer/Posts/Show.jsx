@@ -1,14 +1,20 @@
+import ConfirmDialog from '@/Components/ConfirmDialog';
 import DangerButton from '@/Components/DangerButton';
+import FlashMessages from '@/Components/FlashMessages';
 import WriterLayout from '@/Layouts/WriterLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 export default function Show({ post }) {
-    const success = usePage().props.flash.success;
+    const area = usePage().props.auth.area;
+    const [confirming, setConfirming] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
     const destroy = () => {
-        if (confirm(`Delete “${post.title}”?`)) {
-            router.delete(route('writer.posts.destroy', post.id));
-        }
+        setDeleting(true);
+        router.delete(route(`${area}.posts.destroy`, post.id), {
+            onFinish: () => setDeleting(false),
+        });
     };
 
     return (
@@ -21,12 +27,12 @@ export default function Show({ post }) {
                     {post.can_manage && (
                         <div className="space-x-3">
                             <Link
-                                href={route('writer.posts.edit', post.id)}
+                                href={route(`${area}.posts.edit`, post.id)}
                                 className="text-sm text-gray-600 underline"
                             >
                                 Edit
                             </Link>
-                            <DangerButton type="button" onClick={destroy}>
+                            <DangerButton type="button" onClick={() => setConfirming(true)}>
                                 Delete
                             </DangerButton>
                         </div>
@@ -36,15 +42,11 @@ export default function Show({ post }) {
         >
             <Head title={post.title} />
 
-            <div className="py-12">
-                <div className="mx-auto max-w-7xl space-y-4 sm:px-6 lg:px-8">
-                    {success && (
-                        <div className="rounded-md bg-green-50 p-4 text-sm text-green-700">
-                            {success}
-                        </div>
-                    )}
+            <div className="py-8">
+                <div className="mx-auto max-w-3xl space-y-4 sm:px-6 lg:px-8">
+                    <FlashMessages />
 
-                    <div className="bg-white p-6 shadow-sm sm:rounded-lg">
+                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                         {post.cover_url && (
                             <img
                                 src={post.cover_url}
@@ -63,12 +65,22 @@ export default function Show({ post }) {
                                 : ''}
                             {post.author ? ` · ${post.author}` : ''}
                         </p>
-                        <div className="mt-4 whitespace-pre-wrap text-gray-900">
+                        <div className="mt-4 whitespace-pre-wrap break-words text-slate-900">
                             {post.body}
                         </div>
                     </div>
                 </div>
             </div>
+            <ConfirmDialog
+                show={confirming}
+                title={`Delete “${post.title}”?`}
+                confirmLabel="Delete post"
+                processing={deleting}
+                onClose={() => setConfirming(false)}
+                onConfirm={destroy}
+            >
+                This removes the post from the tenant. Published links to it will stop working.
+            </ConfirmDialog>
         </WriterLayout>
     );
 }

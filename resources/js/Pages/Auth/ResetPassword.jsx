@@ -25,6 +25,8 @@ export default function ResetPassword({ token, email }) {
         <GuestLayout>
             <Head title="Reset Password" />
 
+            <h1 className="mb-4 text-lg font-semibold text-slate-900">Choose a new password</h1>
+
             <form onSubmit={submit}>
                 <div>
                     <InputLabel htmlFor="email" value="Email" />
@@ -85,7 +87,7 @@ export default function ResetPassword({ token, email }) {
 
                 <div className="mt-4 flex items-center justify-end">
                     <PrimaryButton className="ms-4" disabled={processing}>
-                        Reset Password
+                        {processing ? 'Saving…' : 'Reset password'}
                     </PrimaryButton>
                 </div>
             </form>

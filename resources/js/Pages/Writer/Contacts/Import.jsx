@@ -1,30 +1,29 @@
 import InputError from '@/Components/InputError';
 import PrimaryButton from '@/Components/PrimaryButton';
 import WriterLayout from '@/Layouts/WriterLayout';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 
 export default function Import() {
+    const area = usePage().props.auth.area;
     const { data, setData, post, processing, errors } = useForm({
         file: null,
     });
 
     const submit = (event) => {
         event.preventDefault();
-        post(route('writer.contacts.import.store'), { forceFormData: true });
+        post(route(`${area}.contacts.import.store`), { forceFormData: true });
     };
 
     return (
         <WriterLayout
             header={
-                <h2 className="text-xl font-semibold leading-tight text-gray-800">
-                    Import contacts
-                </h2>
+                <h1 className="text-xl font-semibold text-slate-900">Import contacts</h1>
             }
         >
             <Head title="Import contacts" />
 
-            <div className="py-12">
-                <div className="mx-auto max-w-3xl bg-white p-6 shadow-sm sm:rounded-lg sm:p-8">
+            <div className="px-4 py-8 sm:px-6">
+                <div className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
                     <p className="text-sm text-gray-600">
                         Upload a CSV of up to 1 MB. The header row must include
                         name. Optional columns are email, phone, company,
@@ -48,7 +47,7 @@ export default function Import() {
                                 {processing ? 'Importing…' : 'Upload CSV'}
                             </PrimaryButton>
                             <Link
-                                href={route('writer.contacts.index')}
+                                href={route(`${area}.contacts.index`)}
                                 className="text-sm text-gray-600 underline"
                             >
                                 Cancel

@@ -38,7 +38,7 @@ final class TenantAbility
     public static function register(): void
     {
         foreach (self::definitions() as $ability => $adminsOnly) {
-            Gate::define($ability, fn (mixed $user = null) => self::permits($user, $adminsOnly));
+            Gate::define($ability, fn (mixed $user = null) => self::permits($user, $ability, $adminsOnly));
         }
     }
 
@@ -66,11 +66,15 @@ final class TenantAbility
         return self::resolve($user) instanceof Writer;
     }
 
-    private static function permits(mixed $user, bool $adminsOnly): bool
+    private static function permits(mixed $user, string $ability, bool $adminsOnly): bool
     {
         $writer = self::resolve($user);
 
         if (! $writer instanceof Writer) {
+            return false;
+        }
+
+        if ($ability === self::MANAGE_USERS && (Impersonation::active() || TenantImpersonation::active())) {
             return false;
         }
 

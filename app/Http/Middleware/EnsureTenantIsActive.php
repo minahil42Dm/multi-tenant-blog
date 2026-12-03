@@ -39,6 +39,7 @@ class EnsureTenantIsActive
 
         return Inertia::render('Blog/Suspended', [
             'tenantName' => $tenant->name,
+            'reason' => $tenant->isProvisioning() ? 'provisioning' : ($tenant->isFailed() ? 'failed' : 'suspended'),
         ])->toResponse($request)->setStatusCode(Response::HTTP_SERVICE_UNAVAILABLE);
     }
 }

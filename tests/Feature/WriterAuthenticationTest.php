@@ -83,16 +83,16 @@ class WriterAuthenticationTest extends TestCase
         $this->post('http://alpha.localhost/login', [
             'email' => 'ada@alpha.test',
             'password' => 'password',
-        ])->assertRedirect(route('writer.dashboard', absolute: false));
+        ])->assertRedirect(route('tenant.app.dashboard', absolute: false));
 
         $this->assertAuthenticated('writer');
         $this->assertGuest('web');
 
-        $this->get('http://alpha.localhost/dashboard')
+        $this->get('http://alpha.localhost/app')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Writer/Dashboard')
-                ->where('tenantName', 'Alpha')
+                ->component('Writer/App/Dashboard')
+                ->where('profile.email', 'ada@alpha.test')
                 ->where('auth.user.email', 'ada@alpha.test'));
 
         $this->post('http://alpha.localhost/logout')
@@ -105,7 +105,7 @@ class WriterAuthenticationTest extends TestCase
     {
         $this->createTenant('alpha.localhost', 'Alpha');
 
-        $this->get('http://alpha.localhost/dashboard')
+        $this->get('http://alpha.localhost/app')
             ->assertRedirect(route('writer.login', absolute: false));
     }
 
@@ -146,7 +146,7 @@ class WriterAuthenticationTest extends TestCase
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->get('http://beta.localhost/dashboard')
+            ->get('http://beta.localhost/app')
             ->assertForbidden();
     }
 

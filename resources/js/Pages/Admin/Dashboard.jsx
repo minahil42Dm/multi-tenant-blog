@@ -1,3 +1,4 @@
+import { primaryButtonClass } from '@/Components/buttonStyles';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, usePage } from '@inertiajs/react';
 
@@ -6,43 +7,26 @@ export default function Dashboard({ tenantCount, roleLabel }) {
 
     return (
         <AuthenticatedLayout
-            header={
-                <h2 className="text-xl font-semibold leading-tight text-gray-800">
-                    Central admin
-                </h2>
-            }
+            header={<h1 className="text-xl font-semibold text-slate-900">Central admin</h1>}
         >
             <Head title="Central admin" />
 
-            <div className="py-12">
-                <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                    <div className="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                        <div className="p-6 text-gray-900">
-                            <p className="mb-2 text-sm text-gray-600">
-                                Signed in as{' '}
-                                <span className="font-medium text-gray-900">
-                                    {roleLabel}
-                                </span>
-                                {!can.manageTenants && ' (read-only access)'}
-                            </p>
-                            <p>
-                                {tenantCount}{' '}
-                                {tenantCount === 1 ? 'tenant' : 'tenants'}{' '}
-                                registered on the central database.
-                            </p>
-                            {can.viewTenants && (
-                                <Link
-                                    href={route('admin.tenants.index')}
-                                    className="mt-4 inline-flex rounded-md bg-gray-800 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-gray-700"
-                                >
-                                    {can.manageTenants
-                                        ? 'Manage tenants'
-                                        : 'View tenants'}
-                                </Link>
-                            )}
-                        </div>
-                    </div>
-                </div>
+            <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+                <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <p className="text-sm text-slate-600">
+                        Signed in as <span className="font-medium text-slate-900">{roleLabel}</span>
+                        {!can.manageTenants && ' (read-only access)'}
+                    </p>
+                    <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">{tenantCount}</p>
+                    <p className="text-sm text-slate-600">
+                        {tenantCount === 1 ? 'tenant' : 'tenants'} registered on the central database.
+                    </p>
+                    {can.viewTenants && (
+                        <Link href={route('admin.tenants.index')} className={`${primaryButtonClass} mt-6`}>
+                            {can.manageTenants ? 'Manage tenants' : 'View tenants'}
+                        </Link>
+                    )}
+                </section>
             </div>
         </AuthenticatedLayout>
     );

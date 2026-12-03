@@ -72,19 +72,19 @@ class ContactManagementTest extends TestCase
         $writer = $this->writer($tenant, 'ada@alpha.test');
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/contact-tags', ['name' => 'Customer'])
+            ->post('http://alpha.localhost/app/contact-tags', ['name' => 'Customer'])
             ->assertRedirect();
 
         $tagId = $tenant->run(fn () => Tag::query()->where('name', 'Customer')->value('id'));
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/contact-tags/'.$tagId, ['name' => 'Client'])
+            ->put('http://alpha.localhost/app/contact-tags/'.$tagId, ['name' => 'Client'])
             ->assertRedirect();
 
         $tenant->run(fn () => $this->assertSame('Client', Tag::query()->find($tagId)->name));
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/contacts', [
+            ->post('http://alpha.localhost/app/contacts', [
                 'name' => 'Mina Ellis',
                 'email' => 'mina@example.com',
                 'phone' => '555-0100',
@@ -100,7 +100,7 @@ class ContactManagementTest extends TestCase
         $this->assertNotNull($contact);
 
         $this->actingAs($writer, 'writer')
-            ->get('http://alpha.localhost/contacts?search=Northwind&tag='.$tagId.'&sort=company&direction=desc')
+            ->get('http://alpha.localhost/app/contacts?search=Northwind&tag='.$tagId.'&sort=company&direction=desc')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Writer/Contacts/Index')
@@ -109,7 +109,7 @@ class ContactManagementTest extends TestCase
                 ->where('filters.tag', (string) $tagId));
 
         $this->actingAs($writer, 'writer')
-            ->patch('http://alpha.localhost/contacts/'.$contact->id, [
+            ->patch('http://alpha.localhost/app/contacts/'.$contact->id, [
                 'name' => 'Mina Ellis',
                 'email' => 'mina@example.com',
                 'phone' => '555-0199',
@@ -120,7 +120,7 @@ class ContactManagementTest extends TestCase
             ->assertRedirect();
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/contacts/'.$contact->id.'/notes', [
+            ->post('http://alpha.localhost/app/contacts/'.$contact->id.'/notes', [
                 'body' => 'Met at the market.',
             ])
             ->assertRedirect();
@@ -129,19 +129,19 @@ class ContactManagementTest extends TestCase
         $this->assertSame($writer->id, $note->user_id);
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$contact->id.'/notes/'.$note->id, [
+            ->put('http://alpha.localhost/admin/contacts/'.$contact->id.'/notes/'.$note->id, [
                 'body' => 'Updated by the admin.',
             ])
             ->assertRedirect();
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$contact->id.'/notes/'.$note->id, [
+            ->put('http://alpha.localhost/app/contacts/'.$contact->id.'/notes/'.$note->id, [
                 'body' => 'The writer cannot edit an admin-owned rewrite of their own note.',
             ])
             ->assertRedirect();
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/contacts/'.$contact->id.'/notes', [
+            ->post('http://alpha.localhost/app/contacts/'.$contact->id.'/notes', [
                 'body' => 'Admin note.',
             ]);
 
@@ -155,19 +155,19 @@ class ContactManagementTest extends TestCase
         });
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/contacts/'.$contact->id.'/notes/'.$adminNote->id, [
+            ->put('http://alpha.localhost/app/contacts/'.$contact->id.'/notes/'.$adminNote->id, [
                 'body' => 'Hijacked',
             ])
             ->assertForbidden();
 
         $this->actingAs($writer, 'writer')
-            ->delete('http://alpha.localhost/contacts/'.$contact->id.'/notes/'.$adminNote->id)
+            ->delete('http://alpha.localhost/app/contacts/'.$contact->id.'/notes/'.$adminNote->id)
             ->assertForbidden();
 
         $tenant->run(fn () => $this->assertSame('Private admin note.', $adminNote->fresh()->body));
 
         $this->actingAs($admin, 'writer')
-            ->delete('http://alpha.localhost/contacts/'.$contact->id)
+            ->delete('http://alpha.localhost/admin/contacts/'.$contact->id)
             ->assertRedirect();
 
         $tenant->run(function () use ($contact) {
@@ -182,32 +182,32 @@ class ContactManagementTest extends TestCase
         $admin = $this->admin($tenant, 'admin@alpha.test');
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts', [
+            ->post('http://alpha.localhost/admin/contacts', [
                 'name' => '',
                 'email' => 'not-an-email',
             ])
             ->assertSessionHasErrors(['name', 'email']);
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts', [
+            ->post('http://alpha.localhost/admin/contacts', [
                 'name' => 'First',
                 'email' => 'first@example.com',
             ])
             ->assertRedirect();
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts', [
+            ->post('http://alpha.localhost/admin/contacts', [
                 'name' => 'Duplicate',
                 'email' => 'first@example.com',
             ])
             ->assertSessionHasErrors('email');
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts', ['name' => 'No Email'])
+            ->post('http://alpha.localhost/admin/contacts', ['name' => 'No Email'])
             ->assertRedirect();
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts', ['name' => 'Also No Email'])
+            ->post('http://alpha.localhost/admin/contacts', ['name' => 'Also No Email'])
             ->assertRedirect();
 
         $tenant->run(function () use ($admin) {
@@ -223,7 +223,7 @@ class ContactManagementTest extends TestCase
         });
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/contacts?sort=name&direction=asc')
+            ->get('http://alpha.localhost/admin/contacts?sort=name&direction=asc')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('pagination.total', 17)
@@ -231,14 +231,14 @@ class ContactManagementTest extends TestCase
                 ->has('contacts', 15));
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/contacts?search=Even&sort=name&direction=asc')
+            ->get('http://alpha.localhost/admin/contacts?search=Even&sort=name&direction=asc')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('pagination.total', 7));
 
         $this->app['auth']->forgetGuards();
         $this->flushSession();
 
-        $this->get('http://alpha.localhost/contacts')
+        $this->get('http://alpha.localhost/admin/contacts')
             ->assertRedirect(route('writer.login', absolute: false));
     }
 
@@ -260,18 +260,18 @@ class ContactManagementTest extends TestCase
         });
 
         $this->actingAs($betaAdmin, 'writer')
-            ->get('http://beta.localhost/contacts/'.$contact->id)
+            ->get('http://beta.localhost/app/contacts/'.$contact->id)
             ->assertNotFound();
 
         $this->actingAs($betaAdmin, 'writer')
-            ->put('http://beta.localhost/contacts/'.$contact->id, [
+            ->put('http://beta.localhost/app/contacts/'.$contact->id, [
                 'name' => 'Hijacked',
                 'email' => 'alpha@example.com',
             ])
             ->assertNotFound();
 
         $this->actingAs($betaAdmin, 'writer')
-            ->delete('http://beta.localhost/contacts/'.$contact->id)
+            ->delete('http://beta.localhost/app/contacts/'.$contact->id)
             ->assertNotFound();
 
         $alpha->run(fn () => $this->assertSame('Alpha Contact', $contact->fresh()->name));
@@ -284,7 +284,7 @@ class ContactManagementTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/contacts')
+            ->get('http://alpha.localhost/admin/contacts')
             ->assertStatus(503);
     }
 
@@ -312,7 +312,7 @@ class ContactManagementTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts/import', [
+            ->post('http://alpha.localhost/admin/contacts/import', [
                 'file' => UploadedFile::fake()->createWithContent('people.csv', $csv),
             ])
             ->assertRedirect();
@@ -333,7 +333,7 @@ class ContactManagementTest extends TestCase
         $beta->run(fn () => $this->assertSame(0, Contact::query()->count()));
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts/import', [
+            ->post('http://alpha.localhost/admin/contacts/import', [
                 'file' => UploadedFile::fake()->createWithContent('people.csv', "title,body\nHello,World\n"),
             ])
             ->assertRedirect();
@@ -347,7 +347,7 @@ class ContactManagementTest extends TestCase
         });
 
         $this->actingAs($admin, 'writer')
-            ->post('http://alpha.localhost/contacts/import', [
+            ->post('http://alpha.localhost/admin/contacts/import', [
                 'file' => UploadedFile::fake()->create('notes.pdf', 20, 'application/pdf'),
             ])
             ->assertSessionHasErrors('file');

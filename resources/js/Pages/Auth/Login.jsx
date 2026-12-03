@@ -25,6 +25,8 @@ export default function Login({ status, canResetPassword }) {
         <GuestLayout>
             <Head title="Log in" />
 
+            <h1 className="mb-4 text-lg font-semibold text-slate-900">Log in</h1>
+
             {status && (
                 <div className="mb-4 text-sm font-medium text-green-600">
                     {status}
@@ -91,7 +93,7 @@ export default function Login({ status, canResetPassword }) {
                     )}
 
                     <PrimaryButton className="ms-4" disabled={processing}>
-                        Log in
+                        {processing ? 'Signing in…' : 'Log in'}
                     </PrimaryButton>
                 </div>
             </form>

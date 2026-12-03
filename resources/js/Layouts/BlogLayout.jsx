@@ -9,7 +9,7 @@ export default function BlogLayout({ branding: pageBranding, children }) {
     const color = branding.color;
 
     return (
-        <div className="flex min-h-screen flex-col bg-gray-100">
+        <div className="flex min-h-screen flex-col bg-stone-50 text-slate-900">
             <ImpersonationBanner />
             <div className="h-1" style={{ backgroundColor: color }} />
             <header className="border-b border-gray-200 bg-white">

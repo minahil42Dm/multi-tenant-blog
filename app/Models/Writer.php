@@ -52,8 +52,14 @@ class Writer extends Authenticatable
     protected static function booted(): void
     {
         static::updating(function (Writer $writer): void {
-            if ((Impersonation::active() || TenantImpersonation::active()) && $writer->isDirty(['email', 'password'])) {
-                throw new AuthorizationException('Email and password changes are not allowed while impersonating.');
+            if (Impersonation::active() || TenantImpersonation::active()) {
+                if ($writer->isDirty(['email', 'password'])) {
+                    throw new AuthorizationException('Email and password changes are not allowed while impersonating.');
+                }
+
+                if ($writer->isDirty('role')) {
+                    throw new AuthorizationException('Role changes are not allowed while impersonating.');
+                }
             }
         });
 

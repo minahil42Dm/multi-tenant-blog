@@ -1,13 +1,19 @@
+import ConfirmDialog from '@/Components/ConfirmDialog';
 import DangerButton from '@/Components/DangerButton';
 import WriterLayout from '@/Layouts/WriterLayout';
 import Form from '@/Pages/Writer/Users/Form';
 import { Head, router } from '@inertiajs/react';
+import { useState } from 'react';
 
 export default function Edit({ user, roles }) {
+    const [confirming, setConfirming] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+
     const destroy = () => {
-        if (confirm(`Delete ${user.name}?`)) {
-            router.delete(route('writer.users.destroy', user.id));
-        }
+        setDeleting(true);
+        router.delete(route('tenant.admin.users.destroy', user.id), {
+            onFinish: () => setDeleting(false),
+        });
     };
 
     return (
@@ -18,7 +24,7 @@ export default function Edit({ user, roles }) {
                         Edit {user.name}
                     </h2>
                     {user.can_delete && (
-                        <DangerButton type="button" onClick={destroy}>
+                        <DangerButton type="button" onClick={() => setConfirming(true)}>
                             Delete
                         </DangerButton>
                     )}
@@ -36,11 +42,21 @@ export default function Edit({ user, roles }) {
                             those posts before deleting the user.
                         </p>
                     )}
-                    <div className="bg-white p-6 shadow-sm sm:rounded-lg">
+                    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                         <Form mode="edit" user={user} roles={roles} />
                     </div>
                 </div>
             </div>
+            <ConfirmDialog
+                show={confirming}
+                title={`Delete ${user.name}?`}
+                confirmLabel="Delete user"
+                processing={deleting}
+                onClose={() => setConfirming(false)}
+                onConfirm={destroy}
+            >
+                The user will lose access to this tenant.
+            </ConfirmDialog>
         </WriterLayout>
     );
 }

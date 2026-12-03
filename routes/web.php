@@ -52,6 +52,8 @@ Route::domain('{centralDomain}')
                     ->whereIn('step', ['1', '2', '3', '4'])
                     ->name('tenants.create.validate');
                 Route::post('/tenants', [TenantController::class, 'store'])->name('tenants.store');
+                Route::post('/tenants/{tenant}/provisioning/retry', [TenantController::class, 'retryProvisioning'])
+                    ->name('tenants.provisioning.retry');
                 Route::get('/tenants/{tenant}/edit', [TenantController::class, 'edit'])->name('tenants.edit');
                 Route::put('/tenants/{tenant}/details', [TenantController::class, 'update'])->name('tenants.update');
                 Route::put('/tenants/{tenant}/branding', [TenantBrandingController::class, 'update'])->name('tenants.branding.update');

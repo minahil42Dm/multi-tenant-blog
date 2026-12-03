@@ -26,7 +26,7 @@ final class Impersonation
     }
 
     /**
-     * @return array{impersonator_id: int, impersonator_email: string, writer_id: int, writer_name: string, writer_email: string, tenant_id: string, started_at: string, return_url: string}|null
+     * @return array{impersonator_id: int, impersonator_email: string, impersonator_name?: string, impersonator_role?: string|null, writer_id: int, writer_name: string, writer_email: string, tenant_id: string, started_at: string, return_url: string}|null
      */
     public static function details(?Request $request = null): ?array
     {
@@ -57,10 +57,15 @@ final class Impersonation
         }
 
         AuditLog::record('impersonation.stopped', User::query()->find($details['impersonator_id']), $details['tenant_id'], [
+            'level' => 1,
+            'chain_id' => $details['chain_id'] ?? null,
             'writer_id' => $details['writer_id'],
             'writer_email' => $details['writer_email'],
+            'previous_identity' => $details['writer_email'],
+            'new_identity' => $details['impersonator_email'],
             'domain' => $request->getHost(),
             'started_at' => $details['started_at'],
+            'ended_at' => now()->toIso8601String(),
             'duration_seconds' => max(0, now()->getTimestamp() - strtotime($details['started_at'])),
         ]);
 

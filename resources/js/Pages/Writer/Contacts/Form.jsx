@@ -1,8 +1,9 @@
+import { linkClass } from '@/Components/surface';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
-import { Link, useForm } from '@inertiajs/react';
+import { Link, useForm, usePage } from '@inertiajs/react';
 
 const fields = [
     ['name', 'Name', 'text', true],
@@ -15,6 +16,7 @@ const fields = [
 ];
 
 export default function Form({ mode, contact, tags }) {
+    const area = usePage().props.auth.area;
     const { data, setData, post, put, processing, errors } = useForm({
         name: contact?.name ?? '',
         email: contact?.email ?? '',
@@ -30,12 +32,12 @@ export default function Form({ mode, contact, tags }) {
         event.preventDefault();
 
         if (mode === 'create') {
-            post(route('writer.contacts.store'));
+            post(route(`${area}.contacts.store`));
 
             return;
         }
 
-        put(route('writer.contacts.update', contact.id));
+        put(route(`${area}.contacts.update`, contact.id));
     };
 
     const toggleTag = (id) => {
@@ -66,7 +68,7 @@ export default function Form({ mode, contact, tags }) {
             ))}
 
             <fieldset>
-                <legend className="text-sm font-medium text-gray-700">Tags</legend>
+                <legend className="text-sm font-medium text-slate-700">Tags</legend>
                 {tags.length === 0 && (
                     <p className="mt-2 text-sm text-gray-600">
                         No tags yet. Create one from the contacts list.
@@ -89,15 +91,15 @@ export default function Form({ mode, contact, tags }) {
 
             <div className="flex items-center gap-4">
                 <PrimaryButton disabled={processing}>
-                    {mode === 'create' ? 'Create contact' : 'Save changes'}
+                    {processing ? 'Saving…' : mode === 'create' ? 'Create contact' : 'Save changes'}
                 </PrimaryButton>
                 <Link
                     href={
                         mode === 'create'
-                            ? route('writer.contacts.index')
-                            : route('writer.contacts.show', contact.id)
+                            ? route(`${area}.contacts.index`)
+                            : route(`${area}.contacts.show`, contact.id)
                     }
-                    className="text-sm text-gray-600 underline hover:text-gray-900"
+                    className={linkClass}
                 >
                     Cancel
                 </Link>

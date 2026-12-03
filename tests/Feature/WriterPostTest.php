@@ -53,7 +53,7 @@ class WriterPostTest extends TestCase
         ]));
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Hello Alpha',
                 'body' => 'First post',
                 'status' => 'draft',
@@ -73,7 +73,7 @@ class WriterPostTest extends TestCase
         $this->assertFalse(Schema::hasTable('posts'));
 
         $this->actingAs($writer, 'writer')
-            ->get('http://alpha.localhost/posts')
+            ->get('http://alpha.localhost/app/posts')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Writer/Posts/Index')
@@ -81,14 +81,14 @@ class WriterPostTest extends TestCase
                 ->where('posts.0.title', 'Hello Alpha'));
 
         $this->actingAs($writer, 'writer')
-            ->get('http://alpha.localhost/posts/'.$post->id)
+            ->get('http://alpha.localhost/app/posts/'.$post->id)
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Writer/Posts/Show')
                 ->where('post.body', 'First post'));
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/posts/'.$post->id, [
+            ->put('http://alpha.localhost/app/posts/'.$post->id, [
                 'title' => 'Hello Alpha',
                 'body' => 'Updated body',
                 'status' => 'published',
@@ -104,8 +104,8 @@ class WriterPostTest extends TestCase
         });
 
         $this->actingAs($writer, 'writer')
-            ->delete('http://alpha.localhost/posts/'.$post->id)
-            ->assertRedirect(route('writer.posts.index', absolute: false));
+            ->delete('http://alpha.localhost/app/posts/'.$post->id)
+            ->assertRedirect(route('tenant.app.posts.index', absolute: false));
 
         $tenant->run(fn () => $this->assertSame(0, Post::query()->count()));
     }
@@ -114,11 +114,11 @@ class WriterPostTest extends TestCase
     {
         $this->createTenant('alpha.localhost', 'Alpha');
 
-        $this->get('http://alpha.localhost/posts')
+        $this->get('http://alpha.localhost/app/posts')
             ->assertRedirect(route('writer.login', absolute: false));
-        $this->get('http://alpha.localhost/posts/create')
+        $this->get('http://alpha.localhost/app/posts/create')
             ->assertRedirect(route('writer.login', absolute: false));
-        $this->post('http://alpha.localhost/posts', [
+        $this->post('http://alpha.localhost/app/posts', [
             'title' => 'Nope',
             'body' => 'Nope',
             'status' => 'draft',
@@ -157,12 +157,12 @@ class WriterPostTest extends TestCase
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->get('http://beta.localhost/posts/'.$post->id)
+            ->get('http://beta.localhost/app/posts/'.$post->id)
             ->assertForbidden();
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->put('http://beta.localhost/posts/'.$post->id, [
+            ->put('http://beta.localhost/app/posts/'.$post->id, [
                 'title' => 'Stolen',
                 'body' => 'Stolen',
                 'status' => 'published',
@@ -172,7 +172,7 @@ class WriterPostTest extends TestCase
 
         $this->disableCookieEncryption()
             ->withCookie($cookie->getName(), $cookie->getValue())
-            ->delete('http://beta.localhost/posts/'.$post->id)
+            ->delete('http://beta.localhost/app/posts/'.$post->id)
             ->assertForbidden();
 
         $beta->run(fn () => $this->assertSame(0, Post::query()->count()));
@@ -206,7 +206,7 @@ class WriterPostTest extends TestCase
         });
 
         $this->actingAs($other, 'writer')
-            ->put('http://alpha.localhost/posts/'.$post->id, [
+            ->put('http://alpha.localhost/app/posts/'.$post->id, [
                 'title' => 'Changed',
                 'body' => 'Changed',
                 'status' => 'draft',
@@ -214,7 +214,7 @@ class WriterPostTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($other, 'writer')
-            ->delete('http://alpha.localhost/posts/'.$post->id)
+            ->delete('http://alpha.localhost/app/posts/'.$post->id)
             ->assertForbidden();
 
         $tenant->run(fn () => $this->assertSame('Owned', $post->fresh()->title));
@@ -260,7 +260,7 @@ class WriterPostTest extends TestCase
         });
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/posts')
+            ->get('http://alpha.localhost/admin/posts')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Writer/Posts/Index')
@@ -270,13 +270,13 @@ class WriterPostTest extends TestCase
                 ->where('posts.1.can_manage', true));
 
         $this->actingAs($admin, 'writer')
-            ->get('http://alpha.localhost/posts/'.$post->id)
+            ->get('http://alpha.localhost/admin/posts/'.$post->id)
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('post.can_manage', true));
 
         $this->actingAs($admin, 'writer')
-            ->put('http://alpha.localhost/posts/'.$post->id, [
+            ->put('http://alpha.localhost/admin/posts/'.$post->id, [
                 'title' => 'Edited by admin',
                 'body' => 'Updated body',
                 'status' => 'draft',
@@ -293,7 +293,7 @@ class WriterPostTest extends TestCase
         });
 
         $this->actingAs($admin, 'writer')
-            ->delete('http://alpha.localhost/posts/'.$post->id)
+            ->delete('http://alpha.localhost/admin/posts/'.$post->id)
             ->assertRedirect();
 
         $tenant->run(fn () => $this->assertNull($post->fresh()));
@@ -336,30 +336,30 @@ class WriterPostTest extends TestCase
         });
 
         $this->actingAs($owner, 'writer')
-            ->get('http://alpha.localhost/posts/'.$draft->id)
+            ->get('http://alpha.localhost/app/posts/'.$draft->id)
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Writer/Posts/Show')
                 ->where('post.title', 'Private draft'));
 
         $this->actingAs($owner, 'writer')
-            ->get('http://alpha.localhost/posts')
+            ->get('http://alpha.localhost/app/posts')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->has('posts', 2));
 
         $this->actingAs($other, 'writer')
-            ->get('http://alpha.localhost/posts/'.$draft->id)
+            ->get('http://alpha.localhost/app/posts/'.$draft->id)
             ->assertForbidden();
 
         $this->actingAs($other, 'writer')
-            ->get('http://alpha.localhost/posts/'.$published->id)
+            ->get('http://alpha.localhost/app/posts/'.$published->id)
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Writer/Posts/Show')
                 ->where('post.title', 'Public story'));
 
         $this->actingAs($other, 'writer')
-            ->get('http://alpha.localhost/posts')
+            ->get('http://alpha.localhost/app/posts')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('posts', 1)
@@ -397,13 +397,13 @@ class WriterPostTest extends TestCase
         });
 
         $this->actingAs($other, 'writer')
-            ->get('http://alpha.localhost/posts/'.$post->id)
+            ->get('http://alpha.localhost/app/posts/'.$post->id)
             ->assertForbidden();
 
         $this->travelTo('2026-11-20 09:00:00');
 
         $this->actingAs($other, 'writer')
-            ->get('http://alpha.localhost/posts/'.$post->id)
+            ->get('http://alpha.localhost/app/posts/'.$post->id)
             ->assertOk();
     }
 
@@ -419,7 +419,7 @@ class WriterPostTest extends TestCase
         ]));
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Original Title',
                 'body' => 'Body',
                 'status' => 'draft',
@@ -430,7 +430,7 @@ class WriterPostTest extends TestCase
         $this->assertSame('original-title', $post->slug);
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/posts/'.$post->id, [
+            ->put('http://alpha.localhost/app/posts/'.$post->id, [
                 'title' => 'A Completely New Title',
                 'body' => 'Body of the retitled post',
                 'status' => 'published',
@@ -453,7 +453,7 @@ class WriterPostTest extends TestCase
                 ->where('post.body', 'Body of the retitled post'));
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Original Title',
                 'body' => 'Another body',
                 'status' => 'draft',
@@ -476,7 +476,7 @@ class WriterPostTest extends TestCase
         ]));
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => '',
                 'body' => '',
                 'status' => 'archived',
@@ -484,7 +484,7 @@ class WriterPostTest extends TestCase
             ->assertSessionHasErrors(['title', 'body', 'status']);
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Scheduled',
                 'body' => 'Later',
                 'status' => 'scheduled',
