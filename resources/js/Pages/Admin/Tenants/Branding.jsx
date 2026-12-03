@@ -127,6 +127,7 @@ export default function Branding({ tenant, branding, options }) {
     const { data, setData, post, processing, errors, progress } = useForm({
         _method: 'put',
         name: branding.name,
+        app_name: branding.app_name ?? '',
         brand_color: branding.brand_color,
         accent_color: branding.accent_color,
         support_email: branding.support_email ?? '',
@@ -144,7 +145,7 @@ export default function Branding({ tenant, branding, options }) {
 
     const previewBranding = useMemo(
         () => ({
-            name: data.name,
+            name: data.app_name.trim() || data.name,
             color: /^#[0-9a-f]{6}$/i.test(data.brand_color) ? data.brand_color : '#1d4ed8',
             accent_color: /^#[0-9a-f]{6}$/i.test(data.accent_color) ? data.accent_color : '#f59e0b',
             logo_url: logoPreview ?? branding.logo_url,
@@ -240,7 +241,7 @@ export default function Branding({ tenant, branding, options }) {
                                     <h3 className="text-lg font-medium text-gray-900">Identity</h3>
 
                                     <div>
-                                        <InputLabel htmlFor="name" value="Blog name" />
+                                        <InputLabel htmlFor="name" value="Tenant name" />
                                         <TextInput
                                             id="name"
                                             className="mt-1 block w-full"
@@ -250,6 +251,22 @@ export default function Branding({ tenant, branding, options }) {
                                             onChange={(event) => setData('name', event.target.value)}
                                         />
                                         <InputError message={errors.name} className="mt-2" />
+                                    </div>
+
+                                    <div>
+                                        <InputLabel htmlFor="app_name" value="App name (optional)" />
+                                        <TextInput
+                                            id="app_name"
+                                            className="mt-1 block w-full"
+                                            value={data.app_name}
+                                            maxLength={255}
+                                            placeholder={data.name}
+                                            onChange={(event) => setData('app_name', event.target.value)}
+                                        />
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            Shown on the blog instead of the tenant name. Leave empty to use the tenant name.
+                                        </p>
+                                        <InputError message={errors.app_name} className="mt-2" />
                                     </div>
 
                                     <div>

@@ -16,7 +16,7 @@ use Throwable;
 
 class TenantBrandingController extends Controller
 {
-    private const EDITABLE = ['name', 'brand_color', 'accent_color', 'support_email', 'sidebar_style', 'sidebar_tagline', 'sidebar_links', 'footer_links'];
+    private const EDITABLE = ['name', 'app_name', 'brand_color', 'accent_color', 'support_email', 'sidebar_style', 'sidebar_tagline', 'sidebar_links', 'footer_links'];
 
     public function edit(string $centralDomain, Tenant $tenant): Response
     {
@@ -86,6 +86,10 @@ class TenantBrandingController extends Controller
             'footer_links' => TenantBranding::footerLinks($request->validated('footer_links') ?? []),
             ...$stored,
         ];
+
+        if ($request->exists('app_name')) {
+            $attributes['app_name'] = $request->validated('app_name');
+        }
 
         if ($request->exists('sidebar_links')) {
             $attributes['sidebar_links'] = TenantBranding::sidebarLinks($request->validated('sidebar_links') ?? []);

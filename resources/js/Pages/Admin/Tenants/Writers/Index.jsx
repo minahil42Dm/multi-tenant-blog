@@ -126,6 +126,7 @@ export default function Index({ tenant, writers, csrfToken }) {
                                         </td>
                                         <td className="px-6 py-4 text-sm text-gray-700">
                                             {writer.role_label}
+                                            {writer.is_owner && ' (owner)'}
                                         </td>
                                         <td className="px-6 py-4 text-sm text-gray-500">
                                             {writer.created_at}

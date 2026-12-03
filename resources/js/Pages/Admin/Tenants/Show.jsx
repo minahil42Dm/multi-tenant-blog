@@ -9,8 +9,116 @@ import TenantStatusBadge from '@/Components/TenantStatusBadge';
 import TenantStatusButton from '@/Components/TenantStatusButton';
 import TextInput from '@/Components/TextInput';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+
+function OwnerCredentials({ tenant, credentials, canManage }) {
+    const [password, setPassword] = useState(null);
+    const [visible, setVisible] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState(null);
+
+    const reveal = async () => {
+        setBusy(true);
+        setMessage(null);
+
+        try {
+            const response = await window.axios.post(
+                route('admin.tenants.owner-credentials.reveal', tenant.id),
+            );
+            setPassword(response.data.password);
+            setVisible(true);
+        } catch (error) {
+            setMessage(
+                error.response?.status === 404
+                    ? 'Credentials are no longer available. Reload the page.'
+                    : 'The password could not be revealed.',
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const copy = async () => {
+        if (password === null) {
+            return;
+        }
+
+        try {
+            await navigator.clipboard.writeText(password);
+            setMessage('Password copied.');
+        } catch {
+            setMessage('Copying is not available in this browser.');
+        }
+    };
+
+    const reset = () => {
+        if (!window.confirm('Generate a new password for the tenant owner? The current password stops working.')) {
+            return;
+        }
+
+        router.post(route('admin.tenants.owner-credentials.reset', tenant.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setPassword(null);
+                setVisible(false);
+            },
+        });
+    };
+
+    return (
+        <div className="mt-6 bg-white p-6 shadow-sm sm:rounded-lg">
+            <h3 className="text-lg font-medium text-gray-900">First admin credentials</h3>
+            <dl className="mt-4 divide-y divide-gray-200">
+                <Detail label="Login URL">
+                    {credentials.login_url ? (
+                        <span className="break-all font-mono">{credentials.login_url}</span>
+                    ) : (
+                        'No primary domain'
+                    )}
+                </Detail>
+                <Detail label="Email">
+                    <span className="font-mono">{credentials.email ?? 'Unknown'}</span>
+                </Detail>
+                <Detail label="Password">
+                    {credentials.available ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                            <span className="font-mono">
+                                {visible && password !== null ? password : '••••••••••••••••'}
+                            </span>
+                            {canManage && (
+                                <>
+                                    {visible ? (
+                                        <SecondaryButton onClick={() => setVisible(false)}>Hide</SecondaryButton>
+                                    ) : (
+                                        <SecondaryButton onClick={reveal} disabled={busy}>
+                                            {busy ? 'Revealing…' : 'Reveal'}
+                                        </SecondaryButton>
+                                    )}
+                                    <SecondaryButton onClick={copy} disabled={password === null}>
+                                        Copy
+                                    </SecondaryButton>
+                                </>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="flex flex-wrap items-center gap-3">
+                            <span className="text-gray-600">Credentials no longer available</span>
+                            {canManage && (
+                                <SecondaryButton onClick={reset}>Reset password</SecondaryButton>
+                            )}
+                        </div>
+                    )}
+                    {message && <p className="mt-2 text-xs text-gray-600">{message}</p>}
+                </Detail>
+            </dl>
+            <p className="mt-2 text-xs text-gray-500">
+                The generated password is stored encrypted until the owner changes it. Every reveal is
+                recorded in the audit log.
+            </p>
+        </div>
+    );
+}
 
 function Detail({ label, children }) {
     return (
@@ -107,7 +215,7 @@ function DeleteTenant({ tenant, confirmation }) {
     );
 }
 
-export default function Show({ tenant, deleteConfirmation }) {
+export default function Show({ tenant, deleteConfirmation, ownerCredentials }) {
     const can = usePage().props.auth.can ?? {};
 
     return (
@@ -150,6 +258,9 @@ export default function Show({ tenant, deleteConfirmation }) {
                             <Detail label="Name">{tenant.name}</Detail>
                             <Detail label="Tenant ID">
                                 <span className="font-mono">{tenant.id}</span>
+                                <span className="block text-xs text-gray-500">
+                                    Names the tenant&apos;s database and storage folder. It cannot be changed.
+                                </span>
                             </Detail>
                             <Detail label="Status">
                                 <TenantStatusBadge tenant={tenant} />
@@ -221,6 +332,14 @@ export default function Show({ tenant, deleteConfirmation }) {
                             </Detail>
                         </dl>
                     </div>
+
+                    {ownerCredentials && (
+                        <OwnerCredentials
+                            tenant={tenant}
+                            credentials={ownerCredentials}
+                            canManage={can.manageOwnerCredentials === true}
+                        />
+                    )}
 
                     {can.manageTenants && deleteConfirmation && (
                         <DeleteTenant tenant={tenant} confirmation={deleteConfirmation} />

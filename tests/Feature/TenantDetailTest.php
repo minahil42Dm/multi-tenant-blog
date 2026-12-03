@@ -168,7 +168,7 @@ class TenantDetailTest extends TestCase
         $this->writer($alpha, 'ada@alpha.test');
         $centralConnection = DB::getDefaultConnection();
 
-        app(TenantController::class)->show('localhost', $alpha);
+        app(TenantController::class)->show(request(), 'localhost', $alpha);
 
         $this->assertFalse(tenancy()->initialized);
         $this->assertSame($centralConnection, DB::getDefaultConnection());
@@ -189,7 +189,7 @@ class TenantDetailTest extends TestCase
                 ->where('tenant.name', 'Alpha')
                 ->where('tenant.post_count', 0));
 
-        app(TenantController::class)->show('localhost', $alpha);
+        app(TenantController::class)->show(request(), 'localhost', $alpha);
 
         $this->assertFalse(tenancy()->initialized);
         $this->assertSame($centralConnection, DB::getDefaultConnection());

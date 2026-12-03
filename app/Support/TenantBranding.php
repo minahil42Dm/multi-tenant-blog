@@ -88,7 +88,7 @@ class TenantBranding
     /**
      * Normalized stored settings, with file paths rather than URLs.
      *
-     * @return array{name: string, brand_color: string, accent_color: string, logo: ?string, favicon: ?string, support_email: ?string, sidebar_style: string, sidebar_tagline: ?string, sidebar_links: array<int, array{label: string, url: string, icon: string, order: int}>, footer_links: array<int, array{label: string, url: string}>}
+     * @return array{name: string, app_name: ?string, brand_color: string, accent_color: string, logo: ?string, favicon: ?string, support_email: ?string, sidebar_style: string, sidebar_tagline: ?string, sidebar_links: array<int, array{label: string, url: string, icon: string, order: int}>, footer_links: array<int, array{label: string, url: string}>}
      */
     public static function settings(?Tenant $tenant): array
     {
@@ -100,6 +100,7 @@ class TenantBranding
 
         return [
             'name' => self::name($string('name')),
+            'app_name' => $string('app_name'),
             'brand_color' => self::color($string('brand_color')),
             'accent_color' => self::color($string('accent_color'), self::DEFAULT_ACCENT_COLOR),
             'logo' => $string('logo'),
@@ -305,7 +306,7 @@ class TenantBranding
     private static function present(array $settings): array
     {
         return [
-            'name' => $settings['name'],
+            'name' => $settings['app_name'] ?? $settings['name'],
             'color' => $settings['brand_color'],
             'accent_color' => $settings['accent_color'],
             'logo_url' => self::logoUrl($settings['logo']),

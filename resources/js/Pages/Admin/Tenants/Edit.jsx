@@ -40,6 +40,19 @@ function DetailsForm({ tenant }) {
                 />
                 <InputError message={errors.name} className="mt-2" />
             </div>
+            <div>
+                <InputLabel htmlFor="tenant_id" value="Tenant ID" />
+                <TextInput
+                    id="tenant_id"
+                    className="mt-1 block w-full bg-gray-50 font-mono text-gray-600"
+                    value={tenant.id}
+                    readOnly
+                    disabled
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                    The tenant ID names this tenant&apos;s database and storage folder, so it cannot be changed.
+                </p>
+            </div>
             <PrimaryButton disabled={processing}>
                 {processing ? 'Saving…' : 'Save details'}
             </PrimaryButton>

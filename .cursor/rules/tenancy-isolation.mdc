@@ -19,8 +19,8 @@ platform data. Isolation bugs are the highest-severity bugs in this project.
 - **Tenant-specific records in the central database.** Writers, posts, contacts, tags, notes,
   imports, and cover images belong in the tenant database/storage. Do not add tenant tables or `tenant_id` columns
   to central tables to "simplify" queries. The only central tables with `tenant_id` are platform
-  metadata: stancl's `domains` and `tenant_user_impersonation_tokens`, and `audit_logs` (no FK, so history
-  survives tenant deletion). They never hold tenant content.
+  metadata: stancl's `domains` and `tenant_user_impersonation_tokens`, `tenant_owner_credentials` (encrypted first
+ admin password, cleared once the owner changes it), and `audit_logs` (no FK, so history survives tenant deletion). They never hold tenant content.
 - **Running tenant migrations against the central database.** Tenant migrations live only in
   `database/migrations/tenant` and run through tenancy (`TenantCreated` pipeline or
   `php artisan tenants:migrate`). Never run `php artisan migrate --path=database/migrations/tenant`,

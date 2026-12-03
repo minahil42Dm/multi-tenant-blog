@@ -106,6 +106,11 @@ class UserController extends Controller
             }
 
             $locked->forceFill($attributes);
+
+            if (($blocked = TenantUserGuard::ownerCredentialChangeBlocked($this->actor(), $locked)) !== null) {
+                abort(403, $blocked);
+            }
+
             $this->save($locked);
         });
 
@@ -215,9 +220,11 @@ class UserController extends Controller
             'role_label' => ($writer->role ?? TenantUserRole::Writer)->label(),
             'created_at' => $writer->created_at?->toDateString(),
             'is_self' => $isSelf,
+            'is_owner' => $writer->isOwner(),
             'post_count' => $postCount,
-            'can_delete' => ! $isSelf && ! $isLastAdmin && $postCount === 0,
-            'can_change_role' => ! $writer->isTenantAdmin() || (! $isSelf && ! $isLastAdmin),
+            'can_delete' => ! $writer->isOwner() && ! $isSelf && ! $isLastAdmin && $postCount === 0,
+            'can_change_role' => ! $writer->isTenantAdmin() || (! $writer->isOwner() && ! $isSelf && ! $isLastAdmin),
+            'can_change_credentials' => ! $writer->isOwner() || $isSelf,
         ];
     }
 }

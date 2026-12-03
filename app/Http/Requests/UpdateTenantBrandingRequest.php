@@ -24,7 +24,7 @@ class UpdateTenantBrandingRequest extends FormRequest
             }
         }
 
-        foreach (['support_email', 'sidebar_tagline'] as $text) {
+        foreach (['app_name', 'support_email', 'sidebar_tagline'] as $text) {
             if ($this->has($text)) {
                 $value = trim($this->string($text)->toString());
                 $normalized[$text] = $value === '' ? null : $value;
@@ -79,6 +79,7 @@ class UpdateTenantBrandingRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
+            'app_name' => ['nullable', 'string', 'max:255'],
             'brand_color' => ['required', 'regex:/^#[0-9a-f]{6}$/'],
             'accent_color' => ['required', 'regex:/^#[0-9a-f]{6}$/'],
             'logo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:max_width=4096,max_height=4096'],
@@ -106,6 +107,7 @@ class UpdateTenantBrandingRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            'app_name' => 'app name',
             'brand_color' => 'primary color',
             'accent_color' => 'accent color',
             'support_email' => 'support email',

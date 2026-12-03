@@ -24,6 +24,8 @@ final class CentralAbility
 
     public const IMPERSONATE_TENANT_USERS = 'central.impersonate-tenant-users';
 
+    public const MANAGE_OWNER_CREDENTIALS = 'central.manage-owner-credentials';
+
     /**
      * @return array<string, array<int, CentralRole>>
      */
@@ -38,6 +40,7 @@ final class CentralAbility
             self::IMPERSONATE_TENANT_USERS => $everyCentralRole,
             self::MANAGE_TENANTS => [CentralRole::SuperAdmin],
             self::MANAGE_TENANT_USERS => [CentralRole::SuperAdmin],
+            self::MANAGE_OWNER_CREDENTIALS => [CentralRole::SuperAdmin],
         ];
     }
 
@@ -62,6 +65,7 @@ final class CentralAbility
             'viewTenantUsers' => self::allows($user, self::VIEW_TENANT_USERS),
             'manageTenantUsers' => self::allows($user, self::MANAGE_TENANT_USERS),
             'impersonateTenantUsers' => self::allows($user, self::IMPERSONATE_TENANT_USERS),
+            'manageOwnerCredentials' => self::allows($user, self::MANAGE_OWNER_CREDENTIALS),
         ];
     }
 

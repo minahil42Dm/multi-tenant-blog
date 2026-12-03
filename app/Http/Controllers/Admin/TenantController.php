@@ -12,9 +12,12 @@ use App\Http\Requests\ValidateTenantStepRequest;
 use App\Models\AuditLog;
 use App\Models\Domain;
 use App\Models\Tenant;
+use App\Support\DomainName;
 use App\Support\HomepageCache;
 use App\Support\TenantBranding;
+use App\Support\TenantId;
 use App\Support\TenantLifecycle;
+use App\Support\TenantOwner;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -70,20 +73,63 @@ class TenantController extends Controller
         ]);
     }
 
-    public function show(string $centralDomain, Tenant $tenant): Response
+    public function show(Request $request, string $centralDomain, Tenant $tenant): Response
     {
         $tenant->load('domains');
 
         return Inertia::render('Admin/Tenants/Show', [
             'tenant' => $this->summary($tenant),
             'deleteConfirmation' => DestroyTenantRequest::confirmationValue($tenant),
+            'ownerCredentials' => $this->ownerCredentials($request, $tenant),
         ]);
+    }
+
+    /**
+     * What the first admin credentials card needs. Never includes the password itself;
+     * that is only returned by TenantOwnerCredentialController::reveal().
+     *
+     * @return array{email: ?string, login_url: ?string, available: bool}|null
+     */
+    private function ownerCredentials(Request $request, Tenant $tenant): ?array
+    {
+        if (! $tenant->isActive()) {
+            return null;
+        }
+
+        $credential = TenantOwner::credential($tenant);
+
+        if ($credential === null) {
+            return null;
+        }
+
+        try {
+            $verified = TenantOwner::verify($tenant, $credential);
+        } catch (Throwable $exception) {
+            report($exception);
+            $verified = ['email' => null, 'password' => null];
+        }
+
+        $domain = $tenant->primaryDomainName();
+        $port = in_array($request->getPort(), [80, 443], true) ? '' : ':'.$request->getPort();
+
+        return [
+            'email' => $verified['email'],
+            'login_url' => $domain !== null ? $request->getScheme().'://'.$domain.$port.'/login' : null,
+            'available' => $verified['password'] !== null,
+        ];
     }
 
     public function create(): Response
     {
         return Inertia::render('Admin/Tenants/Create', [
-            'maxAdditionalDomains' => StoreTenantRequest::MAX_ADDITIONAL_DOMAINS,
+            'platformDomain' => DomainName::platformDomain(),
+            'dns' => DomainName::dnsTarget(),
+            'tenantIdMaxLength' => TenantId::maxLength(),
+            'reservedNames' => TenantId::reserved(),
+            'brandingDefaults' => [
+                'brand_color' => TenantBranding::DEFAULT_COLOR,
+                'accent_color' => TenantBranding::DEFAULT_ACCENT_COLOR,
+            ],
         ]);
     }
 
@@ -97,14 +143,14 @@ class TenantController extends Controller
         try {
             $tenant = TenantLifecycle::provision(
                 [
+                    'id' => $request->validated('tenant_id'),
                     'name' => $request->validated('name'),
-                    'brand_color' => $request->validated('brand_color'),
+                    ...$request->branding(),
                 ],
                 $request->domains(),
                 [
                     'name' => $request->validated('admin_name'),
                     'email' => $request->validated('admin_email'),
-                    'password' => $request->validated('admin_password'),
                 ],
                 $request->file('logo'),
             );
@@ -119,12 +165,13 @@ class TenantController extends Controller
         AuditLog::record('tenant.created', $request->user(), (string) $tenant->getTenantKey(), [
             'name' => $tenant->name,
             'domains' => $request->domains(),
+            'primary_domain' => $request->primaryDomain(),
             'admin_email' => $request->validated('admin_email'),
         ]);
 
         return redirect()
-            ->route('admin.tenants.index')
-            ->with('success', 'Tenant created. '.$request->validated('admin_email').' can now sign in at '.$request->domains()[0].'/login.');
+            ->route('admin.tenants.show', $tenant)
+            ->with('success', 'Tenant created. '.$request->validated('admin_email').' can sign in at '.$request->primaryDomain().'/login with the generated password from the first admin credentials card.');
     }
 
     public function edit(string $centralDomain, Tenant $tenant): Response
@@ -251,6 +298,7 @@ class TenantController extends Controller
         $domains = $tenant->domains
             ->sortBy([['is_primary', 'desc'], ['domain', 'asc']])
             ->values();
+        $branding = TenantBranding::settings($tenant);
 
         return [
             'id' => $tenant->id,
@@ -267,8 +315,9 @@ class TenantController extends Controller
             'suspended_at' => $tenant->suspended_at?->toDayDateTimeString(),
             'created_at' => $tenant->created_at?->toDayDateTimeString(),
             ...($withCounts ? $this->counts($tenant) : []),
-            'brand_color' => $tenant->brand_color,
-            'accent_color' => TenantBranding::settings($tenant)['accent_color'],
+            'app_name' => $branding['app_name'],
+            'brand_color' => $branding['brand_color'],
+            'accent_color' => $branding['accent_color'],
             'logo_url' => TenantBranding::adminAssetUrl($tenant, 'logo'),
         ];
     }

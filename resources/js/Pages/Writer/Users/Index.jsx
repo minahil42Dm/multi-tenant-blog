@@ -80,6 +80,11 @@ export default function Index({ users }) {
                                         <td className="px-6 py-4 text-sm text-gray-900">
                                             {user.name}
                                             {user.is_self ? ' (you)' : ''}
+                                            {user.is_owner && (
+                                                <span className="ms-2 rounded bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800">
+                                                    Owner
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="px-6 py-4 text-sm text-gray-900">
                                             {user.email}

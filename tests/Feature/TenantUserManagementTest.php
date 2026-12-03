@@ -50,7 +50,7 @@ class TenantUserManagementTest extends TestCase
         $tenant = TenantLifecycle::provision(
             ['name' => 'Alpha', 'brand_color' => '#112233'],
             ['alpha.localhost'],
-            ['name' => 'Owner', 'email' => 'owner@alpha.test', 'password' => 'password'],
+            ['name' => 'Owner', 'email' => 'owner@alpha.test'],
         );
 
         $tenant->run(function () {

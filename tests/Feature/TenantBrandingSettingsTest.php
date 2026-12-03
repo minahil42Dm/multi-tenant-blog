@@ -596,15 +596,15 @@ class TenantBrandingSettingsTest extends TestCase
         $this->actingAs(User::factory()->superAdmin()->create())
             ->post(route('admin.tenants.store'), [
                 'name' => 'Acme',
-                'domain' => 'acme.localhost',
+                'tenant_id' => 'acme',
+                'custom_domain' => 'acme.localhost',
+                'primary_domain' => 'custom',
                 'brand_color' => '#1d4ed8',
                 'logo' => UploadedFile::fake()->image('logo.png'),
                 'admin_name' => 'Owner',
                 'admin_email' => 'owner@acme.test',
-                'admin_password' => 'secret-password',
-                'admin_password_confirmation' => 'secret-password',
             ])
-            ->assertRedirect(route('admin.tenants.index'));
+            ->assertRedirect(route('admin.tenants.show', 'acme'));
 
         $tenant = Tenant::query()->sole();
 
@@ -614,6 +614,36 @@ class TenantBrandingSettingsTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('branding.name', 'Acme')
                 ->where('branding.logo_url', '/tenancy/assets/'.$tenant->logo));
+    }
+
+    public function test_the_app_name_can_be_set_and_cleared_from_branding_settings(): void
+    {
+        $tenant = $this->createTenant('alpha.localhost', 'Alpha', ['brand_color' => '#112233', 'accent_color' => '#f59e0b', 'sidebar_style' => 'logo_and_name']);
+        $admin = User::factory()->superAdmin()->create();
+
+        $this->actingAs($admin)
+            ->put(route('admin.tenants.branding.update', $tenant), $this->payload(['app_name' => '  Alpha Journal ']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Alpha', $tenant->fresh()->name);
+        $this->assertSame('Alpha Journal', $tenant->fresh()->app_name);
+        $this->assertSame(['app_name'], AuditLog::query()->where('action', 'tenant.branding_updated')->latest('id')->first()->metadata['changed']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.tenants.branding.edit', $tenant))
+            ->assertInertia(fn (Assert $page) => $page->where('branding.app_name', 'Alpha Journal'));
+
+        $this->flushSession();
+        $this->get('http://alpha.localhost/')->assertInertia(fn (Assert $page) => $page->where('branding.name', 'Alpha Journal'));
+
+        $this->actingAs($admin)
+            ->put(route('admin.tenants.branding.update', $tenant), $this->payload(['app_name' => '']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull($tenant->fresh()->app_name);
+
+        $this->flushSession();
+        $this->get('http://alpha.localhost/')->assertInertia(fn (Assert $page) => $page->where('branding.name', 'Alpha'));
     }
 
     public function test_sidebar_links_keep_order_and_reject_unsafe_urls(): void

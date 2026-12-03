@@ -32,6 +32,7 @@ class WriterController extends Controller
                 'name' => $writer->name,
                 'email' => $writer->email,
                 'role_label' => ($writer->role ?? TenantUserRole::Writer)->label(),
+                'is_owner' => $writer->isOwner(),
                 'created_at' => $writer->created_at?->toDateString(),
                 'can_impersonate' => $canEnterTenant && CentralAbility::canImpersonate($actor, $writer),
             ])

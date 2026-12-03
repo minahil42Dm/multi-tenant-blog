@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TenantStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use LogicException;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDomains;
@@ -48,6 +49,21 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             'status' => TenantStatus::class,
             'suspended_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The ID names the tenant database and storage folder, so it never changes after creation.
+     * Stancl saves again inside the `created` event, before the original attributes are synced.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (Tenant $tenant): void {
+            $key = $tenant->getKeyName();
+
+            if ($tenant->getRawOriginal($key) !== null && $tenant->isDirty($key)) {
+                throw new LogicException('A tenant ID cannot be changed after the tenant is created.');
+            }
+        });
     }
 
     /**

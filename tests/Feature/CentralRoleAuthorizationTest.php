@@ -66,6 +66,7 @@ class CentralRoleAuthorizationTest extends TestCase
                     'viewTenantUsers' => true,
                     'manageTenantUsers' => true,
                     'impersonateTenantUsers' => true,
+                    'manageOwnerCredentials' => true,
                 ]));
 
         $this->actingAs($admin)->get(route('admin.tenants.index'))->assertOk();
@@ -75,7 +76,7 @@ class CentralRoleAuthorizationTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.tenants.store'), $this->tenantData())
-            ->assertRedirect(route('admin.tenants.index'));
+            ->assertRedirect(route('admin.tenants.show', 'beta'));
 
         $this->actingAs($admin)
             ->post(route('admin.tenants.writers.store', $tenant), $this->writerData())
@@ -98,6 +99,7 @@ class CentralRoleAuthorizationTest extends TestCase
             'viewTenantUsers' => true,
             'manageTenantUsers' => false,
             'impersonateTenantUsers' => true,
+            'manageOwnerCredentials' => false,
         ];
 
         $this->actingAs($support)
@@ -301,13 +303,13 @@ class CentralRoleAuthorizationTest extends TestCase
     {
         return [
             'name' => 'Beta',
-            'domain' => 'beta.localhost',
+            'tenant_id' => 'beta',
+            'custom_domain' => 'beta.localhost',
+            'primary_domain' => 'custom',
             'brand_color' => '#1d4ed8',
             'logo' => UploadedFile::fake()->image('logo.png'),
             'admin_name' => 'Beta Admin',
             'admin_email' => 'admin@beta.test',
-            'admin_password' => 'secret-password',
-            'admin_password_confirmation' => 'secret-password',
         ];
     }
 

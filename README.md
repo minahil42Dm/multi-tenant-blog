@@ -159,26 +159,40 @@ Central users without a role can sign in, but every `/admin` page returns 403.
 
 Public registration never creates an administrator.
 
-Authorization lives in `App\Support\CentralAbility`, which defines one Gate per central ability (`central.view-tenants`, `central.manage-tenants`, `central.view-tenant-users`, `central.manage-tenant-users`, `central.impersonate-tenant-users`). Admin routes use `can:` middleware, so a manually typed URL gets the same 403 as a hidden button. The same abilities are shared with React as `auth.can` to show or hide links.
+Authorization lives in `App\Support\CentralAbility`, which defines one Gate per central ability (`central.view-tenants`, `central.manage-tenants`, `central.view-tenant-users`, `central.manage-tenant-users`, `central.impersonate-tenant-users`, `central.manage-owner-credentials`). Admin routes use `can:` middleware, so a manually typed URL gets the same 403 as a hidden button. The same abilities are shared with React as `auth.can` to show or hide links.
 
 Upgrading an existing installation: run `php artisan migrate`. The `replace_is_admin_with_role_on_users_table` migration turns every existing administrator into a `super_admin` and removes the old `is_admin` column.
 
 ## Creating tenants
 
-As a super admin, open `http://blogs.test/admin/tenants/create`. The wizard has four steps, and each step is validated on the server before you can continue. You can go back to earlier steps without losing what you entered.
+As a super admin, open `http://blogs.test/admin/tenants/create`. The wizard has five steps. Steps 1 to 4 are validated on the server before you can continue, and you can go back to any earlier step without losing what you entered.
 
-1. **Details**: the blog name shown on the public site.
-2. **Domains**: a primary domain such as `acme.blogs.test` and up to five additional domains. Domains are lowercased, must be valid hostnames, must not be IP addresses or central domains, and must be unique across all tenants.
-3. **Branding**: a hex brand color and a JPEG, PNG, or WebP logo up to 2 MB.
-4. **Tenant admin**: the name, email and password of the tenant's first account.
+1. **Details**: the tenant name and the tenant ID. The ID is suggested from the name (lowercase letters, numbers and dashes, at most 58 characters so `tenant{id}` fits MySQL's 64-character limit). It must be unique, must not be a reserved name (`admin`, `www`, `api`, `login`, ... in `config/platform.php`), and must not match a database that already exists. The ID names the tenant database and storage folder and can never be changed.
+2. **Domain**: a platform subdomain under `PLATFORM_DOMAIN` (default `blogs.test`, prefilled from the tenant ID), a custom domain, or both, and an explicit choice of which one is primary. The primary domain is used for the login URL. Domains must be valid hostnames, not IP addresses, central domains, reserved labels such as `www.blogs.test`, or domains already used by another tenant. For a custom domain the wizard shows the DNS record to create, pointing at `PLATFORM_DNS_CNAME_TARGET` (or `PLATFORM_DNS_A_RECORD` for root domains); DNS changes can take up to 48 hours to propagate.
+3. **First admin**: the name and email of the tenant's first account. Its password is never entered; the server generates it.
+4. **Branding** (optional, can be skipped): an app name shown instead of the tenant name, primary and accent colors, and a JPEG, PNG, or WebP logo up to 2 MB. Anything left empty uses the platform defaults.
+5. **Review & create**: a summary of every step with links back to edit it. Only this step creates the tenant, and the server validates every field again.
 
-Nothing is created until the last step is valid. Creating the tenant then:
+Creating the tenant then:
 
-- creates the central tenant record and its domains (the first one primary),
+- creates the central tenant record with the chosen ID, and its domains (the selected primary first),
 - creates and migrates a database named `tenant{tenant-id}` through the tenancy pipeline, and
-- creates the first account in that tenant database with the `admin` role.
+- creates the first account in that tenant database with the `admin` role and the `is_owner` flag, using a generated 24-character password (only its hash is stored in the tenant database), and
+- stores an encrypted copy of that password (Laravel `encrypted` cast, keyed by `APP_KEY`) in the central `tenant_owner_credentials` table.
 
-If any part fails, the tenant, its domains, its database, its storage folder and the uploaded logo are all removed and the wizard shows an error. The new tenant admin can sign in at `http://{primary-domain}/login` straight away.
+If any part fails, the tenant, its domains, its database, its storage folder, the uploaded logo and the stored credential are all removed and the wizard shows an error. After creation the wizard opens the tenant page.
+
+### First admin credentials and the tenant owner
+
+The tenant page shows a **First admin credentials** card while the tenant is active: the login URL (`{primary-domain}/login`), the owner's email and a masked password. Only super admins (`central.manage-owner-credentials`) can **Reveal** it; the password is fetched from a separate endpoint, never sent with the page, and every reveal is written to the audit log (`tenant.owner_credentials_revealed`). **Copy** only works after a reveal.
+
+As soon as the owner changes their password, the central copy is cleared (`tenant.owner_password_changed`) and the card shows "Credentials no longer available" with a **Reset password** action. A reset generates a new password for the recorded owner only, stores its hash in the tenant database and a new encrypted copy centrally (`tenant.owner_password_reset`). Super admins never choose the password.
+
+The tenant's password hash is the source of truth. Before the card reports a password as available, and before every reveal, the stored copy is checked against the recorded owner: the user must exist, still be flagged `is_owner`, and the copy must match their hash. A copy that fails (for example because the central database was down when the owner changed their password, or a reset failed half way) is never shown; it is cleared and audited as `tenant.owner_credentials_invalidated`. If the tenant database cannot be checked, reveal answers 503 and shows nothing.
+
+The owner always stays a tenant admin. Other tenant admins cannot delete or demote the owner, or change the owner's email or password; the owner cannot demote or delete themselves. Ownership cannot be assigned through any form.
+
+Upgrading an existing installation: run `php artisan migrate` (creates `tenant_owner_credentials`) and `php artisan tenants:migrate` (adds `users.is_owner`, default `false`). Both migrations are additive. Existing tenants get **no** owner: no user is flagged and no credential is stored, so their tenant page shows no credentials card and their users keep the existing last-admin rules. Designating an owner for an existing tenant is a deliberate manual decision and is not automated.
 
 The tenant list at `http://blogs.test/admin/tenants` shows each tenant's name, status, domains (primary first), user and post counts, and created date. It can be searched by name or domain, filtered by status and is paginated; the search and filter stay in the URL across pages.
 

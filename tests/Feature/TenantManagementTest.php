@@ -71,11 +71,13 @@ class TenantManagementTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.tenants.store'), [
                 'name' => '',
-                'domain' => 'localhost',
+                'tenant_id' => 'Not Valid',
+                'custom_domain' => 'localhost',
+                'primary_domain' => 'custom',
                 'brand_color' => 'blue',
                 'logo' => UploadedFile::fake()->create('logo.txt', 10, 'text/plain'),
             ])
-            ->assertSessionHasErrors(['name', 'domain', 'brand_color', 'logo']);
+            ->assertSessionHasErrors(['name', 'tenant_id', 'custom_domain', 'brand_color', 'logo']);
 
         $this->assertSame(0, Tenant::query()->count());
     }
@@ -86,16 +88,16 @@ class TenantManagementTest extends TestCase
 
         $response = $this->actingAs($admin)->post(route('admin.tenants.store'), [
             'name' => 'Acme Blog',
-            'domain' => 'acme.localhost',
+            'tenant_id' => 'acme-blog',
+            'custom_domain' => 'acme.localhost',
+            'primary_domain' => 'custom',
             'brand_color' => '#1D4ED8',
             'logo' => UploadedFile::fake()->image('logo.png'),
             'admin_name' => 'Acme Admin',
             'admin_email' => 'admin@acme.test',
-            'admin_password' => 'secret-password',
-            'admin_password_confirmation' => 'secret-password',
         ]);
 
-        $response->assertRedirect(route('admin.tenants.index'));
+        $response->assertRedirect(route('admin.tenants.show', 'acme-blog'));
 
         $tenant = Tenant::query()->first();
 

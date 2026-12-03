@@ -13,6 +13,7 @@ export default function Form({ mode, user, roles }) {
         password_confirmation: '',
         current_password: '',
     });
+    const canChangeCredentials = !user || user.can_change_credentials !== false;
 
     const submit = (event) => {
         event.preventDefault();
@@ -55,6 +56,7 @@ export default function Form({ mode, user, roles }) {
                     value={data.email}
                     autoComplete="off"
                     onChange={(event) => setData('email', event.target.value)}
+                    readOnly={!canChangeCredentials}
                     required
                 />
                 <InputError className="mt-2" message={errors.email} />
@@ -77,14 +79,21 @@ export default function Form({ mode, user, roles }) {
                 </select>
                 {user && !user.can_change_role && (
                     <p className="mt-2 text-sm text-gray-600">
-                        This role cannot be changed. A tenant admin cannot demote
-                        themselves, and the last tenant admin must stay an admin.
+                        {user.is_owner
+                            ? 'The tenant owner always stays a tenant admin.'
+                            : 'This role cannot be changed. A tenant admin cannot demote themselves, and the last tenant admin must stay an admin.'}
                     </p>
                 )}
                 <InputError className="mt-2" message={errors.role} />
             </div>
 
-            {mode === 'edit' && user?.is_self && (
+            {!canChangeCredentials && (
+                <p className="text-sm text-gray-600">
+                    Only the tenant owner can change the owner&apos;s email or password.
+                </p>
+            )}
+
+            {canChangeCredentials && mode === 'edit' && user?.is_self && (
                 <div>
                     <InputLabel
                         htmlFor="current_password"
@@ -110,7 +119,7 @@ export default function Form({ mode, user, roles }) {
                 </div>
             )}
 
-            <div>
+            <div hidden={!canChangeCredentials}>
                 <InputLabel
                     htmlFor="password"
                     value={mode === 'create' ? 'Password' : 'New password'}
@@ -132,7 +141,7 @@ export default function Form({ mode, user, roles }) {
                 <InputError className="mt-2" message={errors.password} />
             </div>
 
-            <div>
+            <div hidden={!canChangeCredentials}>
                 <InputLabel
                     htmlFor="password_confirmation"
                     value="Confirm password"

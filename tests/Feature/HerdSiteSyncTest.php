@@ -24,6 +24,7 @@ class HerdSiteSyncTest extends TestCase
             'services.herd.link_tenant_domains' => true,
             'services.herd.binary' => 'herd',
             'services.herd.tld' => 'test',
+            'platform.domain' => 'blogs.test',
         ]);
 
         Process::fake();
@@ -53,14 +54,14 @@ class HerdSiteSyncTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.tenants.store'), [
             'name' => 'Probe Blog',
-            'domain' => 'probe.blogs.test',
+            'tenant_id' => 'probe',
+            'subdomain' => 'probe',
+            'primary_domain' => 'subdomain',
             'brand_color' => '#1d4ed8',
             'logo' => UploadedFile::fake()->image('logo.png'),
             'admin_name' => 'Probe Admin',
             'admin_email' => 'admin@probe.test',
-            'admin_password' => 'secret-password',
-            'admin_password_confirmation' => 'secret-password',
-        ])->assertRedirect(route('admin.tenants.index'));
+        ])->assertRedirect(route('admin.tenants.show', 'probe'));
 
         Process::assertRan(fn (PendingProcess $process) => $process->command === ['herd', 'link', 'probe.blogs']
             && $process->path === base_path());
@@ -112,14 +113,14 @@ class HerdSiteSyncTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.tenants.store'), [
             'name' => 'Probe Blog',
-            'domain' => 'probe.blogs.test',
+            'tenant_id' => 'probe',
+            'subdomain' => 'probe',
+            'primary_domain' => 'subdomain',
             'brand_color' => '#1d4ed8',
             'logo' => UploadedFile::fake()->image('logo.png'),
             'admin_name' => 'Probe Admin',
             'admin_email' => 'admin@probe.test',
-            'admin_password' => 'secret-password',
-            'admin_password_confirmation' => 'secret-password',
-        ])->assertRedirect(route('admin.tenants.index'))->assertSessionHasNoErrors();
+        ])->assertRedirect(route('admin.tenants.show', 'probe'))->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('domains', ['domain' => 'probe.blogs.test']);
     }

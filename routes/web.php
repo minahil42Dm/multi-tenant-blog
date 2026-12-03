@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\TenantBrandingController;
 use App\Http\Controllers\Admin\TenantController;
 use App\Http\Controllers\Admin\TenantDomainController;
+use App\Http\Controllers\Admin\TenantOwnerCredentialController;
 use App\Http\Controllers\Admin\WriterController;
 use App\Http\Controllers\ProfileController;
 use App\Support\CentralAbility;
@@ -73,6 +74,13 @@ Route::domain('{centralDomain}')
                 Route::get('/tenants/{tenant}/branding/{asset}', [TenantBrandingController::class, 'asset'])
                     ->whereIn('asset', TenantBranding::ASSETS)
                     ->name('tenants.branding.asset');
+            });
+
+            Route::middleware(['can:'.CentralAbility::MANAGE_OWNER_CREDENTIALS, 'throttle:20,1'])->group(function () {
+                Route::post('/tenants/{tenant}/owner-credentials/reveal', [TenantOwnerCredentialController::class, 'reveal'])
+                    ->name('tenants.owner-credentials.reveal');
+                Route::post('/tenants/{tenant}/owner-credentials/reset', [TenantOwnerCredentialController::class, 'reset'])
+                    ->name('tenants.owner-credentials.reset');
             });
 
             Route::middleware('can:'.CentralAbility::VIEW_TENANT_USERS)->group(function () {

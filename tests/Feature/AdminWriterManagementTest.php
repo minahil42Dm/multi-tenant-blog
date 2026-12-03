@@ -151,6 +151,7 @@ class AdminWriterManagementTest extends TestCase
                     ->where('name', 'Ada Writer')
                     ->where('email', 'ada@alpha.test')
                     ->hasAll(['id', 'created_at', 'role_label', 'can_impersonate'])
+                    ->where('is_owner', false)
                     ->missing('password')
                     ->missing('remember_token'))
                 ->where('writers.1.name', 'Zed Writer')
