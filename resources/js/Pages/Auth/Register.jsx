@@ -25,6 +25,9 @@ export default function Register() {
         <GuestLayout>
             <Head title="Register" />
 
+            <h1 className="text-lg font-semibold text-slate-900">Create an account</h1>
+            <p className="mt-1 mb-4 text-sm text-slate-600">This account is for the central platform.</p>
+
             <form onSubmit={submit}>
                 <div>
                     <InputLabel htmlFor="name" value="Name" />
@@ -105,13 +108,13 @@ export default function Register() {
                 <div className="mt-4 flex items-center justify-end">
                     <Link
                         href={route('login')}
-                        className="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                        className="rounded-md text-sm text-slate-600 underline hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
                     >
                         Already registered?
                     </Link>
 
                     <PrimaryButton className="ms-4" disabled={processing}>
-                        Register
+                        {processing ? 'Creating account…' : 'Register'}
                     </PrimaryButton>
                 </div>
             </form>

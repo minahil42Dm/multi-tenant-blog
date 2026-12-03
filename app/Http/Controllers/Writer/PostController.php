@@ -5,20 +5,28 @@ namespace App\Http\Controllers\Writer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Writer\PostRequest;
 use App\Models\Post;
+use App\Models\Writer;
+use App\Support\TenantAbility;
 use App\Support\TenantCoverImage;
+use App\Support\TenantHome;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PostController extends Controller
 {
     use AuthorizesRequests;
+
     public function index(): Response
     {
-        $writerId = (int) auth('writer')->id();
+        $this->authorizePosts();
+
+        $writer = $this->writer();
 
         $posts = Post::query()
+            ->visibleToWriter($writer)
             ->with('writer:id,name')
             ->latest()
             ->get()
@@ -29,7 +37,7 @@ class PostController extends Controller
                 'published_at' => $post->published_at?->toDateTimeString(),
                 'author' => $post->writer?->name,
                 'cover_url' => TenantCoverImage::url($post->cover_image),
-                'can_manage' => (int) $post->user_id === $writerId,
+                'can_manage' => $this->canManage($writer, $post),
             ]);
 
         return Inertia::render('Writer/Posts/Index', [
@@ -39,18 +47,22 @@ class PostController extends Controller
 
     public function create(): Response
     {
+        $this->authorizePosts();
+
         return Inertia::render('Writer/Posts/Create');
     }
 
     public function store(PostRequest $request): RedirectResponse
     {
+        $this->authorizePosts();
+
         $post = new Post($this->attributes($request));
         $post->user_id = $request->user('writer')->id;
         $post->cover_image = TenantCoverImage::sync($request, null);
         $post->save();
 
         return redirect()
-            ->route('writer.posts.show', $post)
+            ->route(TenantHome::areaFor($request->user('writer')).'.posts.show', $post)
             ->with('success', 'Post created.');
     }
 
@@ -82,7 +94,7 @@ class PostController extends Controller
         $post->save();
 
         return redirect()
-            ->route('writer.posts.show', $post)
+            ->route(TenantHome::areaFor($request->user('writer')).'.posts.show', $post)
             ->with('success', 'Post updated.');
     }
 
@@ -94,7 +106,7 @@ class PostController extends Controller
         $post->delete();
 
         return redirect()
-            ->route('writer.posts.index')
+            ->to(TenantHome::route('posts.index'))
             ->with('success', 'Post deleted.');
     }
 
@@ -106,13 +118,18 @@ class PostController extends Controller
         $validated = $request->validated();
         $status = $validated['status'];
 
-        return [
+        $attributes = [
             'title' => $validated['title'],
-            'slug' => Post::uniqueSlug($validated['title'], $post?->id),
             'body' => $validated['body'],
             'status' => $status,
             'published_at' => $status === 'draft' ? null : $validated['published_at'],
         ];
+
+        if ($post === null) {
+            $attributes['slug'] = Post::uniqueSlug($validated['title']);
+        }
+
+        return $attributes;
     }
 
     /**
@@ -130,7 +147,26 @@ class PostController extends Controller
             'published_at_label' => $post->published_at?->toDateTimeString(),
             'author' => $post->writer?->name,
             'cover_url' => TenantCoverImage::url($post->cover_image),
-            'can_manage' => (int) $post->user_id === (int) auth('writer')->id(),
+            'can_manage' => $this->canManage($this->writer(), $post),
         ];
+    }
+
+    private function authorizePosts(): void
+    {
+        abort_unless(TenantAbility::allows(auth('writer')->user(), TenantAbility::CREATE_POSTS), 403);
+    }
+
+    private function writer(): Writer
+    {
+        $writer = auth('writer')->user();
+
+        abort_unless($writer instanceof Writer, 403);
+
+        return $writer;
+    }
+
+    private function canManage(Writer $writer, Post $post): bool
+    {
+        return Gate::forUser($writer)->allows('update', $post);
     }
 }

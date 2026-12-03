@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -32,6 +33,7 @@ class TenantManagementTest extends TestCase
                 }
 
                 $tenant->delete();
+                File::deleteDirectory(storage_path('tenant'.$tenant->id));
             });
         }
 
@@ -69,11 +71,13 @@ class TenantManagementTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.tenants.store'), [
                 'name' => '',
-                'domain' => 'localhost',
+                'tenant_id' => 'Not Valid',
+                'custom_domain' => 'localhost',
+                'primary_domain' => 'custom',
                 'brand_color' => 'blue',
                 'logo' => UploadedFile::fake()->create('logo.txt', 10, 'text/plain'),
             ])
-            ->assertSessionHasErrors(['name', 'domain', 'brand_color', 'logo']);
+            ->assertSessionHasErrors(['name', 'tenant_id', 'custom_domain', 'brand_color', 'logo']);
 
         $this->assertSame(0, Tenant::query()->count());
     }
@@ -84,20 +88,25 @@ class TenantManagementTest extends TestCase
 
         $response = $this->actingAs($admin)->post(route('admin.tenants.store'), [
             'name' => 'Acme Blog',
-            'domain' => 'acme.localhost',
+            'tenant_id' => 'acme-blog',
+            'custom_domain' => 'acme.localhost',
+            'primary_domain' => 'custom',
             'brand_color' => '#1D4ED8',
             'logo' => UploadedFile::fake()->image('logo.png'),
+            'admin_name' => 'Acme Admin',
+            'admin_email' => 'admin@acme.test',
         ]);
 
-        $response->assertRedirect(route('admin.tenants.index'));
+        $response->assertRedirect(route('admin.tenants.show', 'acme-blog'));
 
         $tenant = Tenant::query()->first();
 
         $this->assertNotNull($tenant);
         $this->assertSame('Acme Blog', $tenant->name);
         $this->assertSame('#1d4ed8', $tenant->brand_color);
-        $this->assertNotNull($tenant->logo);
-        Storage::disk('public')->assertExists($tenant->logo);
+        $this->assertStringStartsWith('branding/'.$tenant->id.'/', $tenant->logo);
+        Storage::disk('public')->assertMissing($tenant->logo);
+        $tenant->run(fn () => Storage::disk('public')->assertExists($tenant->logo));
         $this->assertDatabaseHas('domains', [
             'domain' => 'acme.localhost',
             'tenant_id' => $tenant->id,
@@ -141,6 +150,12 @@ class TenantManagementTest extends TestCase
                 ->has('tenants', 1)
                 ->where('tenants.0.name', 'Acme Blog')
                 ->where('tenants.0.domain', 'acme.localhost')
-                ->where('tenants.0.post_count', 1));
+                ->where('tenants.0.post_count', 1)
+                ->where('tenants.0.writer_count', 2));
+
+        $tenant->run(fn () => $this->assertSame(
+            'admin',
+            DB::table('users')->where('email', 'admin@acme.test')->value('role'),
+        ));
     }
 }

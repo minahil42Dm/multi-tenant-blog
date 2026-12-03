@@ -22,10 +22,10 @@ export default function ConfirmPassword() {
         <GuestLayout>
             <Head title="Confirm Password" />
 
-            <div className="mb-4 text-sm text-gray-600">
-                This is a secure area of the application. Please confirm your
-                password before continuing.
-            </div>
+            <h1 className="text-lg font-semibold text-slate-900">Confirm your password</h1>
+            <p className="mb-4 mt-1 text-sm text-slate-600">
+                This area is protected. Enter your password before continuing.
+            </p>
 
             <form onSubmit={submit}>
                 <div className="mt-4">
@@ -46,7 +46,7 @@ export default function ConfirmPassword() {
 
                 <div className="mt-4 flex items-center justify-end">
                     <PrimaryButton className="ms-4" disabled={processing}>
-                        Confirm
+                        {processing ? 'Checking…' : 'Confirm'}
                     </PrimaryButton>
                 </div>
             </form>

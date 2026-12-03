@@ -138,7 +138,7 @@ class HomepageCacheTest extends TestCase
         $tenant->run(fn () => $this->assertSame([], Cache::get(HomepageCache::KEY)));
 
         $this->actingAs($writer, 'writer')
-            ->post('http://alpha.localhost/posts', [
+            ->post('http://alpha.localhost/app/posts', [
                 'title' => 'Fresh story',
                 'body' => 'Now public.',
                 'status' => 'published',
@@ -164,7 +164,7 @@ class HomepageCacheTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('posts.0.title', 'Old title'));
 
         $this->actingAs($writer, 'writer')
-            ->put('http://alpha.localhost/posts/'.$post->id, [
+            ->put('http://alpha.localhost/app/posts/'.$post->id, [
                 'title' => 'New title',
                 'body' => 'Updated body.',
                 'status' => 'published',
@@ -188,7 +188,7 @@ class HomepageCacheTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('posts.0.title', 'Going away'));
 
         $this->actingAs($writer, 'writer')
-            ->delete('http://alpha.localhost/posts/'.$post->id)
+            ->delete('http://alpha.localhost/app/posts/'.$post->id)
             ->assertRedirect();
 
         $this->get('http://alpha.localhost/')

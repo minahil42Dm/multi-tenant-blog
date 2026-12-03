@@ -15,9 +15,20 @@ class DatabaseSeeder extends Seeder
     {
         // User::factory(10)->create();
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        if (! User::query()->where('email', 'test@example.com')->exists()) {
+            User::factory()->superAdmin()->create([
+                'name' => 'Test User',
+                'email' => 'test@example.com',
+            ]);
+        }
+
+        if (! User::query()->where('email', 'support@example.com')->exists()) {
+            User::factory()->support()->create([
+                'name' => 'Support Agent',
+                'email' => 'support@example.com',
+            ]);
+        }
+
+        $this->call(DemoTenantSeeder::class);
     }
 }

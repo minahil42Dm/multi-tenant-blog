@@ -16,6 +16,18 @@ return [
     'default' => env('QUEUE_CONNECTION', 'database'),
 
     /*
+    | Provisioning uses its own connection and queue name. Tests leave the connection
+    | empty so the job follows QUEUE_CONNECTION (sync) and finishes inside the request.
+    | Set QUEUE_PROVISIONING_AFTER_COMMIT=false only when the job must run inline.
+    */
+    'provisioning_connection' => env('QUEUE_PROVISIONING_CONNECTION'),
+    'provisioning_queue' => env('QUEUE_PROVISIONING_QUEUE', 'tenant-provisioning'),
+    'provisioning_after_commit' => env('QUEUE_PROVISIONING_AFTER_COMMIT', true),
+    'provisioning_tries' => 3,
+    'provisioning_backoff' => [5, 15, 30],
+    'provisioning_timeout' => 120,
+
+    /*
     |--------------------------------------------------------------------------
     | Queue Connections
     |--------------------------------------------------------------------------
@@ -41,6 +53,19 @@ return [
             'queue' => env('DB_QUEUE', 'default'),
             'retry_after' => env('DB_QUEUE_RETRY_AFTER', 90),
             'after_commit' => false,
+        ],
+
+        // Jobs on this connection stay in the central database. The `central` flag tells
+        // tenancy not to stamp a tenant id onto the payload, so a worker never switches
+        // into a tenant before the job itself decides to.
+        'central' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION', env('DB_CONNECTION', 'sqlite')),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'tenant-provisioning',
+            'retry_after' => 180,
+            'after_commit' => true,
+            'central' => true,
         ],
 
         'beanstalkd' => [

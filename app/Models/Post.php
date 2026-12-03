@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\HomepageCache;
+use App\Support\TenantAbility;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,7 @@ use RuntimeException;
 class Post extends Model
 {
     use HasFactory;
+
     /**
      * @var array<int, string>
      */
@@ -47,7 +49,32 @@ class Post extends Model
 
     public function scopePublished(Builder $query): Builder
     {
-        return $query->where('status', 'published');
+        return $query
+            ->where('status', 'published')
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', now());
+    }
+
+    public function scopeVisibleToWriter(Builder $query, Writer $writer): Builder
+    {
+        if (! TenantAbility::belongsToCurrentTenant($writer)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if (TenantAbility::allows($writer, TenantAbility::VIEW_ANY_POST)) {
+            return $query;
+        }
+
+        return $query->where(fn (Builder $query) => $query
+            ->where('user_id', $writer->id)
+            ->orWhere(fn (Builder $query) => $query->published()));
+    }
+
+    public function isPublished(): bool
+    {
+        return $this->status === 'published'
+            && $this->published_at !== null
+            && ! $this->published_at->isFuture();
     }
 
     public function scopeDueForPublishing(Builder $query): Builder
